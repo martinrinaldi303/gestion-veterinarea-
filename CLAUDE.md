@@ -1,0 +1,208 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Gestión Veterinaria es una app web para que un dueño gestione la salud y la medicación de sus
+mascotas: **Node.js (Express, CommonJS) + MySQL + Google OAuth**, frontend HTML/JS sin build,
+un asistente por reglas que responde con gráficos y avisos por mail cuando vence una dosis.
+El código, los comentarios, la UI y los mensajes están en español (es-AR).
+
+## Comandos
+
+```bash
+npm install
+npm run init-db     # crea la base + tablas + migraciones (MySQL tiene que estar corriendo)
+npm run seed        # datos de ejemplo para el usuario demo (demo@local.test)
+npm start           # http://localhost:3000   (npm run dev = node --watch)
+npm test            # node:test; no usa base de datos
+```
+
+Un archivo de tests, o un test por nombre:
+
+```bash
+node --test tests/fechas.test.js
+node --test --test-name-pattern="no se confunde" tests/
+```
+
+No hay linter ni paso de build. La config va en `.env` (plantilla `.env.example`), que
+`config/index.js` carga siempre desde la raíz del proyecto. Con `ALLOW_DEV_LOGIN=true` aparece
+"Entrar como demo" (`POST /auth/dev`) sin credenciales de Google. Para Google OAuth, la URI de
+redirección autorizada es `http://localhost:3000/auth/google/callback`.
+
+La base puede ser MySQL 8 o MariaDB (XAMPP): no usar sintaxis exclusiva de uno de los dos
+(por ejemplo `ADD COLUMN IF NOT EXISTS` no existe en MySQL 8).
+
+Para probar de punta a punta contra otra base o puerto sin tocar el `.env`:
+`node --env-file=otro.env server.js` (dotenv no pisa variables ya definidas, así que las de
+`otro.env` ganan). Vale igual para `db/init.js` y `db/seed.js`.
+
+Producción: https://mifauna.miiaia.com, en el VPS de MIIA (pm2 `mifauna`, 127.0.0.1:3100, detrás
+de nginx :80 y Cloudflare Flexible). Se actualiza con `bash deploy/subir.sh`, que **nunca** sube
+`.env` ni `deploy/.env.produccion` (tienen claves); el `.env` del server se cambia aparte. Todo
+está en `deploy/DESPLIEGUE.md`. Deployar reinicia el proceso y desloguea a todos (sesión en memoria).
+
+## Arquitectura
+
+### Orden del pipeline en `server.js` (no reordenar)
+Los estáticos (`public/`) y `/api/salud` se montan **antes** de `express-session`/passport.
+Las páginas HTML pasan antes por `lib/paginas.js`, que les agrega `?v=<hash de los JS y CSS>` a los
+`/js/*` y `/css/*` propios y las sirve con `no-cache`: en producción Cloudflare hace que el navegador
+guarde JS y CSS 4 horas, y sin la versión los usuarios seguían con el JS viejo después de un deploy.
+Una página HTML nueva va en `PAGINAS` de ese archivo.
+`deserializeUser` consulta MySQL en cada pedido que trae cookie de sesión: si se montan después,
+con la base caída deja de cargar hasta el login y el CSS. `/api/salud` informa el estado de la base
+y qué métodos de ingreso hay.
+
+Todo error termina en `middleware/errores.js`: los códigos de conexión de MySQL dan **503** con el
+texto de `explicarError` (`db/errores.js`). mysql2 suele dejar `e.message` vacío (AggregateError),
+así que se decide siempre por `e.code`. Errores con `e.status < 500` (validación 400, 404) salen con
+su mensaje; el resto es un 500 genérico con el stack sólo en consola.
+
+Cada router de `/api` hace `router.use(requireAuth)`, que responde **401 JSON** (nunca redirige;
+el redirect al login lo hace el front). Por eso cualquier ruta pública de `/api` se monta antes de
+la sesión, como `salud`.
+
+### Propiedad de los datos
+Todo cuelga de `mascotas.usuario_id`. Para tablas hijas se usa `mascotaDe` / `registroDe`
+(`lib/db.js`), que hacen el join con `mascotas`: un registro ajeno da **404**, no 403.
+
+### Cuentas, roles y administración
+Multiusuario con Google: cada cuenta es una fila de `usuarios` y sólo ve lo suyo. El rol que vale
+es `rolEfectivo` (`lib/cuentas.js`): los correos de `ADMIN_EMAILS` son **siempre** admin, más los que
+tienen `usuarios.rol = 'admin'`. `estado = 'suspendido'` es la baja lógica de una cuenta:
+`deserializeUser` descarta la sesión en el siguiente pedido y el ingreso con Google la rechaza.
+Las reglas puras (`decidirIngreso`, `validarCambio`: no tocar admins fijos, no quitarse el rol ni
+suspenderse uno mismo, dejar siempre un admin activo) están testeadas en `tests/cuentas.test.js`.
+Con `REGISTRO_ABIERTO=false` sólo entran las cuentas que un admin agregó antes; esas filas nacen
+sin `google_id` y se vinculan por correo en el primer ingreso.
+
+El ingreso con Google pide `prompt=select_account`, para que en una PC compartida cada uno elija
+su cuenta. El callback es un callback propio: los rechazos vuelven al login como
+`/?error=suspendida|no-autorizada|auth`. La URI de retorno (`GOOGLE_CALLBACK_URL`) tiene que
+estar registrada en el cliente de Google; si no, Google responde `redirect_uri_mismatch`.
+
+`/api/admin/*` (`routes/admin.js`) pasa por `requireAdmin`, que responde **403** si no sos admin.
+Recursos del servidor en `services/servidor.js` (la CPU se mide cada 3 s con un `setInterval`
+con `unref`). "En línea" (`lib/actividad.js`) es memoria del proceso: actividad de los últimos
+5 minutos, más un latido del front cada 2 minutos con la pestaña visible. El admin ve cuántas
+mascotas tiene cada cuenta, **nunca** sus datos.
+
+### Validación y SQL dinámico
+`lib/modelos.js` (`SPEC`) declara las columnas aceptadas de cada entidad. `lib/campos.js`
+(`procesarCampos`) valida, convierte (`''` → NULL, `"12,5"` → 12.5) y devuelve **sólo** columnas
+del SPEC (`parcial: true` en los PUT). `insertar`/`actualizar` arman el SQL con esas claves, y los
+nombres de tabla salen de listas fijas (`RECURSOS` en `routes/subrecursos.js`, `TABLAS_HIJAS` en
+`lib/db.js`). Un campo editable nuevo = agregarlo al SPEC. Las rutas de sub-registros se registran
+explícitas por tabla: no usar comodines como `/:recurso/:id`, que se "comen" rutas de otros
+routers montados en `/api` (por ejemplo `/carnets/:id`).
+
+### Esquema vs. migración (trampa al agregar columnas)
+`db/schema.sql` (`CREATE TABLE IF NOT EXISTS`) corre en **cada arranque** (`ensureSchema`), pero no
+agrega columnas a tablas que ya existen. Toda columna nueva va en `schema.sql` **y** en `COLUMNAS`
+de `db/migraciones.js`, que consulta `INFORMATION_SCHEMA` y hace el `ALTER TABLE`. Las migraciones
+de datos de ese archivo corren siempre, así que tienen que ser idempotentes.
+
+### Invariantes del dominio
+- **Nada se borra: baja lógica** (`activo = 0`). Una mascota está viva si
+  `activo = 1 AND fecha_deceso IS NULL`; listados, dashboard, asistente y avisos filtran por eso.
+  Única excepción: al reemplazar la foto se borra el archivo viejo del disco.
+- **Una medicación es un plan**: cada fila de `medicaciones` guarda la última aplicación y la
+  próxima dosis; cada aplicación real va a `dosis_aplicadas` (historial, carnet, gráfico por mes).
+  "Cada cuánto" = `frecuencia_valor` + `frecuencia_unidad` (`dias|semanas|meses|anios`).
+  `prepararMedicacion` calcula `proxima_fecha` cuando viene vacía. `POST /api/medicaciones/:id/aplicar`
+  registra la dosis y reprograma la próxima; una fecha anterior a la última aplicación sólo suma
+  historial. Cambiar `proxima_fecha` vuelve `notificado` a 0. Las vacunas son medicaciones con
+  `tipo = 'vacuna'`.
+- **Peso**: `mascotas.peso_kg` es espejo del último registro activo de `pesos`. Toda escritura de
+  peso pasa por `sincronizarPeso`; editar el peso de la mascota agrega un punto al historial.
+- **Fechas**: las columnas DATE llegan como texto `'YYYY-MM-DD'` (`dateStrings`) y DECIMAL como
+  número (`decimalNumbers`). La aritmética de fechas va en `services/fechas.js` (pura, sobre texto/UTC);
+  no usar `new Date('YYYY-MM-DD')`, que corre un día según la zona horaria.
+- El **alta** (`POST /api/mascotas`) crea mascota + intervenciones + medicaciones en una sola
+  transacción (`enTransaccion`) y valida todo antes, indicando qué ítem falló ("Medicación 2: ...").
+
+### Archivos: foto de la mascota y carnet de vacunación
+`services/subidas.js` (multer) guarda en `uploads/` (`UPLOADS_DIR`) con nombre UUID y extensión
+derivada del mimetype permitido; `verificarFirma` revisa los magic bytes. **Nunca** se sirven como
+estáticos: pasan por `routes/archivos.js` con control de dueño. Al cliente sólo llega `foto_url`
+(`/api/mascotas/:id/foto?v=...`, el `v` invalida la caché), nunca el nombre del archivo.
+
+### Asistente (`services/intenciones.js` + `services/asistente.js`)
+Por reglas, sin API externa. `detectar()` es pura y está testeada: recorre `INTENCIONES` **en
+orden** y gana la primera que coincide; una clave de una palabra coincide por prefijo de palabra y
+una con espacios, como frase. Detecta la mascota nombrada (nombre más largo primero) y la saca del
+texto antes de buscar claves; si sólo se nombra una mascota, la intención es `ficha`. Cada handler
+de `HANDLERS` devuelve `{ respuesta, grafico? }` con
+`grafico = { tipo: 'bar'|'line', titulo, labels, datos, unidad, horizontal, negativosCriticos, color }`,
+que el front dibuja a la derecha del chat (`negativosCriticos`: días < 0 = vencido, en rojo). Al agregar o reordenar intenciones, cubrir el caso en `tests/asistente.test.js`.
+
+### Avisos por mail
+Cada usuario elige sus avisos (`usuarios.aviso_activo`, `aviso_email` (NULL = el de la cuenta),
+`aviso_hora` 'HH:MM', `aviso_dias` ∈ `DIAS_PERMITIDOS`); NULL toma `NOTIF_HORA` /
+`NOTIF_DIAS_ANTICIPACION`. Se editan con `GET/PUT /api/avisos` (`routes/avisos.js`) y
+`POST /api/avisos/prueba` manda un correo de muestra (límite: uno por minuto por usuario, no marca nada).
+La regla de "a quién le toca" es pura y está testeada: `services/avisos.js` (`ahoraEn` da fecha y hora
+en `TZ_CRON` con `Intl`, nunca la zona del servidor; `debeAvisar`) en `tests/avisos.test.js`.
+
+`services/notificaciones.js` corre un cron **cada minuto**: a quien ya pasó su hora y no tiene
+`aviso_ultimo` de hoy le manda **un** correo con las dosis activas con `notificado = 0` y
+`proxima_fecha` dentro de su anticipación, y marca `notificado = 1` y `aviso_ultimo`. Si el SMTP
+falla no marca nada y reintenta a los 15 min. `services/mailer.js` sólo envía si hay `MAIL_HOST`
+**y** `MAIL_USER`; sin eso no se manda **ni se marca** nada (antes se marcaban dosis simuladas y se
+perdían los avisos). `POST /api/notificaciones/probar` corre el proceso en el momento para el
+usuario logueado. Una sola instancia de pm2: con varias, cada una mandaría los avisos.
+
+### Frontend (`public/`)
+HTML + JS sin build. `public/` se sirve **tal cual y sin sesión**: todo lo que se ponga ahí es
+público (por eso el diseño de Stitch vive en `docs/stitch/`: `code.html`, `screen.png` y
+`DESIGN.md`, el sistema de diseño "Clinical Precision").
+
+- **Estilos**: Tailwind por CDN con versión fija (`cdn.tailwindcss.com/3.4.17`) + `js/tw-config.js`,
+  que apunta los tokens de Stitch a variables CSS de `css/tema.css` (canales RGB, para que
+  `bg-primary/10` funcione). El **modo oscuro** es `html.dark` cambiando esas variables: no se usan
+  clases `dark:`. Un script inline en el `<head>` de cada página aplica el tema antes de pintar
+  (`localStorage.tema`, o el del sistema). Íconos: Material Symbols (Google Fonts).
+- **Páginas**: `index.html` (login; usa `/api/salud`), `app.html` + `js/app.js` (vistas por hash:
+  `#dashboard`, `#mascotas` con el alta guiada, `#medicacion`, `#asistente` y `#admin`, que sólo se
+  ve en el menú si `user.rol === 'admin'` y se refresca cada 5 s mientras está abierta) e `historial.html` +
+  `js/historial.js` (ficha de una mascota, `?id=N`; la pestaña va en el hash, p. ej. `#carnet`). La
+  ficha es el diseño de Stitch conectado a `GET /api/mascotas/:id`: se repinta entera y escucha los
+  clics por delegación sobre `#contenido`.
+- `js/comun.js` (`window.UI`): `api()`, la carcasa (barra lateral, barra superior, buscador),
+  modales, `formularioModal`, menús, avisos y `registrarDosis`. `iniciarPagina()` muestra el estado
+  "sin base" si `/api/salud` responde `db: false`.
+- `js/graficos.js` (`Graficos.dibujar(contenedor, spec)`) recibe la misma forma de `grafico` que
+  devuelve el asistente, agrega la tabla de datos y redibuja al cambiar el tema.
+- `services/fechas.js` es UMD y el servidor lo sirve también como `/js/fechas.js`
+  (`window.Fechas`): el front calcula la próxima dosis con la misma regla que el servidor. No
+  duplicar esa lógica en el front.
+- Chart.js va fijo en cdnjs **4.4.1** (la 4.4.4 no existe en cdnjs y da 404).
+- Con la barra lateral de 256 px, a 1024 px el contenido mide unos 730 px: los diseños de dos
+  columnas arrancan en `xl` (1280 px) y las columnas secundarias de tablas anchas van
+  `hidden xl:table-cell`.
+- **Celular** (`css/tema.css`): debajo de 640 px las tablas con `.tabla-movil` se apilan como
+  tarjetas y cada `<td>` muestra su `data-etiqueta` como rótulo (sin el atributo no hay rótulo; la
+  celda de botones lleva `.acciones`). Ahí las celdas `hidden sm:table-cell` **sí** se ven, porque
+  `.tabla-movil td` gana en especificidad. Toda tabla nueva sigue ese patrón. Los campos van a
+  16 px en celular (con menos, iOS hace zoom al enfocarlos y desarma la vista) y con
+  `pointer: coarse` los botones, pestañas y sugerencias miden al menos 40 px. Los gráficos van en
+  `.grafico-marco`, que nunca deja al lienzo más ancho que su tarjeta.
+- **Red local**: el servidor escucha en todas las interfaces. `lib/red.js` lista las IPv4 (consola
+  al arrancar y `GET /api/red`, con sesión, que devuelve un QR en SVG para el botón "Abrir en el
+  celular"). Google OAuth sólo vuelve a `BASE_URL`. `/api/salud` informa `mismoEquipo`
+  (`esEstaPC` en `lib/red.js`: loopback o una IP propia): si el login se abre con otro origen
+  **desde la misma PC** (p. ej. `http://192.168.x.x:3000`), el botón de Google apunta a
+  `BASE_URL/auth/google`; desde otro dispositivo no se ofrece. Sin `ALLOW_DEV_LOGIN` no hay forma
+  de entrar desde otro dispositivo, así que "Abrir en el celular" se oculta. El login demo (`ALLOW_DEV_LOGIN`) queda abierto a cualquiera de la
+  red local: es un riesgo conocido, avisado en la pantalla del QR y en el README.
+
+El HTML de Stitch trae datos inventados que el sistema no registra (microchip, raza, tutor y
+teléfono, lote de vacuna, veterinaria, protocolo anestésico): no se muestran.
+
+Requisitos del usuario para la UI: **sin emojis en ningún lado** (pantallas, respuestas del
+asistente, mails, consola), **modo oscuro** conmutable, todo en español.
+
+Gráficos: las marcas de datos van en azul (`#2a78d6` claro / `#3987e5` oscuro) y lo vencido en
+`#d03b3b`. El verde de marca **no** sirve para datos: falla el validador de paletas (croma bajo, y
+junto al rojo es indistinguible para daltónicos). Con una sola serie no va leyenda; preferir barras
+a tortas.

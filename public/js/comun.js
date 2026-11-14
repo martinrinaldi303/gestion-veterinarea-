@@ -1,0 +1,879 @@
+// Utilidades compartidas por app.html e historial.html (window.UI):
+// API, tema claro/oscuro, formato, íconos, modales, menús, avisos y la carcasa
+// (barra lateral + barra superior). Necesita /js/fechas.js (window.Fechas) cargado antes.
+(function () {
+  'use strict';
+
+  const Estado = { usuario: null, salud: null, mascotas: null };
+
+  // ---------------------------------------------------------------- formato
+  const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ESCAPES[c]);
+
+  const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
+    'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const DIAS_SEMANA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+
+  function fecha(iso) {
+    if (!iso) return '—';
+    const [y, m, d] = String(iso).slice(0, 10).split('-');
+    return `${d}/${m}/${y}`;
+  }
+
+  function fechaLarga(iso) {
+    const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number);
+    const dia = DIAS_SEMANA[new Date(y, m - 1, d).getDay()];
+    return `${dia} ${d} de ${MESES[m - 1]}`;
+  }
+
+  function diasHasta(iso) {
+    return iso ? Fechas.diasEntre(Fechas.hoyISO(), String(iso).slice(0, 10)) : null;
+  }
+
+  function relativo(d) {
+    if (d == null) return '';
+    if (d === 0) return 'hoy';
+    if (d === 1) return 'mañana';
+    if (d === -1) return 'ayer';
+    return d > 0 ? `en ${d} días` : `hace ${-d} días`;
+  }
+
+  function edadTexto(nac) {
+    if (!nac) return null;
+    const hoy = Fechas.hoyISO();
+    const anios = Fechas.edadAnios(nac, hoy);
+    if (anios == null) return null;
+    if (anios >= 1) return anios === 1 ? '1 año' : `${anios} años`;
+    const [ny, nm, nd] = nac.split('-').map(Number);
+    const [hy, hm, hd] = hoy.split('-').map(Number);
+    const meses = Math.max((hy - ny) * 12 + (hm - nm) - (hd < nd ? 1 : 0), 0);
+    return meses === 1 ? '1 mes' : `${meses} meses`;
+  }
+
+  const numero = (n) => Number(n).toLocaleString('es-AR', { maximumFractionDigits: 2 });
+  const kg = (n) => (n == null ? '—' : `${numero(n)} kg`);
+
+  const TIPOS = {
+    antiparasitario: 'Antiparasitario', vacuna: 'Vacuna', tratamiento: 'Tratamiento', otro: 'Otro',
+    castracion: 'Castración', cirugia: 'Cirugía', activa: 'Activa', tratada: 'Tratada', cronica: 'Crónica',
+  };
+  const tipoLegible = (t) => TIPOS[t] || t;
+
+  const ICONO_TIPO = {
+    antiparasitario: 'pest_control', vacuna: 'vaccines', tratamiento: 'medication',
+    otro: 'medication_liquid', castracion: 'content_cut', cirugia: 'surgical',
+  };
+
+  function normalizar(t) {
+    return String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+  }
+
+  // ---------------------------------------------------------------- piezas de HTML
+  function icono(nombre, clase = '', tam) {
+    const estilo = tam ? ` style="font-size:${tam}px"` : '';
+    return `<span class="material-symbols-outlined ${clase}"${estilo} aria-hidden="true">${nombre}</span>`;
+  }
+
+  function insignia(texto, clase = 'neutra', ic) {
+    return `<span class="insignia insignia-${clase}">${ic ? icono(ic) : ''}${esc(texto)}</span>`;
+  }
+
+  // Estado de una próxima dosis: siempre ícono + texto (nunca sólo color).
+  function estadoDosis(proxima) {
+    const d = diasHasta(proxima);
+    if (d == null) return { clase: 'neutra', texto: 'Sin próxima fecha', icono: 'remove', dias: null };
+    if (d < 0) return { clase: 'critico', texto: `Atrasada ${-d} ${d === -1 ? 'día' : 'días'}`, icono: 'error', dias: d };
+    if (d === 0) return { clase: 'aviso', texto: 'Hoy', icono: 'schedule', dias: d };
+    if (d <= 7) return { clase: 'aviso', texto: d === 1 ? 'Mañana' : `En ${d} días`, icono: 'schedule', dias: d };
+    return { clase: 'ok', texto: `En ${d} días`, icono: 'event_upcoming', dias: d };
+  }
+  const insigniaDosis = (proxima) => {
+    const e = estadoDosis(proxima);
+    return insignia(e.texto, e.clase, e.icono);
+  };
+
+  function avatarMascota(m, clases = 'w-12 h-12') {
+    if (m.foto_url) {
+      return `<img src="${esc(m.foto_url)}" alt="Foto de ${esc(m.nombre)}" loading="lazy" class="${clases} rounded-xl object-cover shrink-0 bg-surface-container-high">`;
+    }
+    return `<div class="${clases} rounded-xl shrink-0 grid place-items-center bg-primary/10 text-primary" aria-hidden="true">${icono('pets')}</div>`;
+  }
+
+  function cargando(texto = 'Cargando...') {
+    return `<div class="flex items-center justify-center gap-2 py-16 text-on-surface-variant text-body-md">${icono('progress_activity', 'girando')}${esc(texto)}</div>`;
+  }
+
+  function estadoVacio({ icono: ic = 'inbox', titulo, texto = '', accion = '' }) {
+    return `<div class="flex flex-col items-center text-center gap-2 py-10 px-4">
+      <div class="w-12 h-12 rounded-xl grid place-items-center bg-surface-container-high text-on-surface-variant">${icono(ic, '', 24)}</div>
+      <p class="text-headline-md mt-1">${esc(titulo)}</p>
+      ${texto ? `<p class="text-body-md text-on-surface-variant max-w-md">${texto}</p>` : ''}
+      ${accion ? `<div class="mt-3 flex flex-wrap justify-center gap-2">${accion}</div>` : ''}
+    </div>`;
+  }
+
+  // ---------------------------------------------------------------- API
+  class ErrorApi extends Error {
+    constructor(mensaje, status, datos) {
+      super(mensaje);
+      this.status = status;
+      this.datos = datos || {};
+    }
+  }
+
+  async function api(url, { metodo = 'GET', cuerpo, archivo } = {}) {
+    const opciones = { method: metodo, headers: {}, credentials: 'same-origin' };
+    if (archivo) {
+      const fd = new FormData();
+      fd.append('archivo', archivo);
+      opciones.body = fd;
+    } else if (cuerpo !== undefined) {
+      opciones.headers['Content-Type'] = 'application/json';
+      opciones.body = JSON.stringify(cuerpo);
+    }
+    let r;
+    try {
+      r = await fetch(url, opciones);
+    } catch (e) {
+      throw new ErrorApi('No se pudo conectar con el servidor. Verificá que esté corriendo.', 0);
+    }
+    if (r.status === 401) {
+      location.href = '/';
+      throw new ErrorApi('La sesión venció.', 401);
+    }
+    const datos = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const msg = datos.detalle ? `${datos.error} ${datos.detalle}` : datos.error || 'Error del servidor.';
+      throw new ErrorApi(msg, r.status, datos);
+    }
+    return datos;
+  }
+
+  // ---------------------------------------------------------------- tema
+  const esOscuro = () => document.documentElement.classList.contains('dark');
+
+  function ponerTema(oscuro, guardar = true) {
+    document.documentElement.classList.toggle('dark', oscuro);
+    if (guardar) {
+      try {
+        localStorage.setItem('tema', oscuro ? 'oscuro' : 'claro');
+      } catch (e) { /* almacenamiento bloqueado: sólo dura esta visita */ }
+    }
+    pintarBotonTema();
+    window.dispatchEvent(new CustomEvent('tema-cambiado'));
+  }
+
+  function pintarBotonTema() {
+    // Color de la barra del navegador en el celular, según el tema.
+    const meta = document.querySelector('meta[name=theme-color]');
+    if (meta) meta.content = esOscuro() ? '#161d1b' : '#ffffff';
+    document.querySelectorAll('[data-tema]').forEach((b) => {
+      const oscuro = esOscuro();
+      b.innerHTML = icono(oscuro ? 'light_mode' : 'dark_mode');
+      b.setAttribute('aria-label', oscuro ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
+      b.title = b.getAttribute('aria-label');
+    });
+  }
+
+  // Si el usuario nunca eligió, el tema sigue al del sistema operativo.
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
+    let elegido = null;
+    try {
+      elegido = localStorage.getItem('tema');
+    } catch (err) { /* sin almacenamiento */ }
+    if (!elegido) ponerTema(e.matches, false);
+  });
+
+  function activarBotonesTema(raiz = document) {
+    raiz.querySelectorAll('[data-tema]').forEach((b) => {
+      b.addEventListener('click', () => ponerTema(!esOscuro()));
+    });
+    pintarBotonTema();
+  }
+
+  // ---------------------------------------------------------------- avisos flotantes
+  function avisar(texto, tipo = 'ok') {
+    let capa = document.getElementById('capa-avisos');
+    if (!capa) {
+      capa = document.createElement('div');
+      capa.id = 'capa-avisos';
+      capa.className = 'fixed bottom-4 right-4 left-4 sm:left-auto z-[70] flex flex-col items-end gap-2 no-imprimir';
+      capa.setAttribute('aria-live', 'polite');
+      document.body.appendChild(capa);
+    }
+    const el = document.createElement('div');
+    el.className = 'aviso-flotante';
+    const ic = { ok: 'check_circle', error: 'error', info: 'info' }[tipo] || 'info';
+    el.innerHTML = `${icono(ic, '', 18)}<span>${esc(texto)}</span>`;
+    capa.appendChild(el);
+    setTimeout(() => el.remove(), tipo === 'error' ? 7000 : 4500);
+  }
+
+  // ---------------------------------------------------------------- modales
+  function abrirModal({ titulo, subtitulo = '', cuerpo, ancho = false, alCerrar }) {
+    const fondo = document.createElement('div');
+    fondo.className = 'modal-fondo';
+    fondo.innerHTML = `
+      <div class="modal-caja ${ancho ? 'ancho' : ''}" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
+        <div class="flex items-start justify-between gap-3 px-5 pt-5">
+          <div class="min-w-0">
+            <h2 id="modal-titulo" class="text-headline-md">${esc(titulo)}</h2>
+            ${subtitulo ? `<p class="text-body-md text-on-surface-variant mt-1">${subtitulo}</p>` : ''}
+          </div>
+          <button type="button" class="btn btn-fantasma btn-sm btn-icono" data-cerrar aria-label="Cerrar">${icono('close')}</button>
+        </div>
+        <div class="px-5 pb-5 pt-4" data-cuerpo>${cuerpo}</div>
+      </div>`;
+    const anterior = document.activeElement;
+    document.body.appendChild(fondo);
+    document.body.style.overflow = 'hidden';
+
+    let cerrado = false;
+    function cerrar() {
+      if (cerrado) return;
+      cerrado = true;
+      fondo.remove();
+      document.removeEventListener('keydown', tecla);
+      if (!document.querySelector('.modal-fondo')) document.body.style.overflow = '';
+      if (anterior && anterior.focus) anterior.focus();
+      if (alCerrar) alCerrar();
+    }
+    function tecla(e) {
+      const modales = document.querySelectorAll('.modal-fondo');
+      if (e.key === 'Escape' && modales[modales.length - 1] === fondo) cerrar();
+    }
+    fondo.addEventListener('mousedown', (e) => {
+      if (e.target === fondo) cerrar();
+    });
+    fondo.querySelector('[data-cerrar]').addEventListener('click', cerrar);
+    document.addEventListener('keydown', tecla);
+    setTimeout(() => {
+      const f = fondo.querySelector('[data-cuerpo] input:not([type=hidden]), [data-cuerpo] select, [data-cuerpo] textarea');
+      if (f) f.focus();
+    }, 30);
+    return { fondo, cuerpo: fondo.querySelector('[data-cuerpo]'), cerrar };
+  }
+
+  function confirmar({ titulo, texto, aceptar = 'Confirmar', peligro = false }) {
+    return new Promise((resolve) => {
+      const m = abrirModal({
+        titulo,
+        cuerpo: `<p class="text-body-md text-on-surface-variant">${texto}</p>
+          <div class="flex justify-end gap-2 mt-6">
+            <button type="button" class="btn btn-secundario" data-no>Cancelar</button>
+            <button type="button" class="btn ${peligro ? 'btn-peligro' : 'btn-primario'}" data-si>${esc(aceptar)}</button>
+          </div>`,
+        alCerrar: () => resolve(false),
+      });
+      m.cuerpo.querySelector('[data-no]').addEventListener('click', m.cerrar);
+      const si = m.cuerpo.querySelector('[data-si]');
+      si.addEventListener('click', () => {
+        resolve(true);
+        m.cerrar();
+      });
+      si.focus();
+    });
+  }
+
+  // campos: [{ nombre, etiqueta, tipo: text|date|number|select|textarea, requerido, opciones: [[valor, texto]],
+  //            ayuda, ancho: 'completo', attrs, placeholder }]
+  function htmlCampo(c, valor) {
+    const id = `f-${c.nombre}`;
+    const v = valor == null ? '' : valor;
+    const req = c.requerido ? 'required' : '';
+    let control;
+    if (c.tipo === 'select') {
+      control = `<select id="${id}" name="${c.nombre}" class="entrada" ${req} ${c.attrs || ''}>${c.opciones
+        .map(([val, txt]) => `<option value="${esc(val)}" ${String(val) === String(v) ? 'selected' : ''}>${esc(txt)}</option>`)
+        .join('')}</select>`;
+    } else if (c.tipo === 'textarea') {
+      control = `<textarea id="${id}" name="${c.nombre}" class="entrada" ${req} placeholder="${esc(c.placeholder || '')}" ${c.attrs || ''}>${esc(v)}</textarea>`;
+    } else {
+      control = `<input id="${id}" name="${c.nombre}" type="${c.tipo || 'text'}" class="entrada" value="${esc(v)}" ${req} placeholder="${esc(c.placeholder || '')}" ${c.attrs || ''}>`;
+    }
+    return `<div class="campo ${c.ancho === 'completo' ? 'sm:col-span-2' : ''}">
+      <label for="${id}">${esc(c.etiqueta)}${c.requerido ? ' <span class="text-error">*</span>' : ''}</label>
+      ${control}
+      ${c.ayuda ? `<p class="ayuda" data-ayuda="${c.nombre}">${c.ayuda}</p>` : ''}
+    </div>`;
+  }
+
+  function mostrarErrorForm(form, texto) {
+    const el = form.querySelector('[data-error]');
+    el.className = 'flex items-start gap-2 rounded-lg px-3 py-2 text-body-md bg-error/10 text-error';
+    el.innerHTML = `${icono('error', '', 18)}<span>${esc(texto)}</span>`;
+    el.scrollIntoView({ block: 'nearest' });
+  }
+
+  function formularioModal({ titulo, subtitulo, campos, valores = {}, enviar = 'Guardar', alEnviar, alMontar, alCerrar, ancho }) {
+    const m = abrirModal({
+      titulo,
+      subtitulo,
+      ancho,
+      alCerrar,
+      cuerpo: `<form novalidate class="flex flex-col gap-4">
+        <div data-error hidden></div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">${campos.map((c) => htmlCampo(c, valores[c.nombre])).join('')}</div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" class="btn btn-secundario" data-cancelar>Cancelar</button>
+          <button type="submit" class="btn btn-primario">${esc(enviar)}</button>
+        </div>
+      </form>`,
+    });
+    const form = m.cuerpo.querySelector('form');
+    form.querySelector('[data-cancelar]').addEventListener('click', m.cerrar);
+    if (alMontar) alMontar(form);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const faltan = campos.filter((c) => c.requerido && !String(form.elements[c.nombre].value).trim());
+      if (faltan.length) {
+        mostrarErrorForm(form, `Completá: ${faltan.map((c) => c.etiqueta).join(', ')}.`);
+        form.elements[faltan[0].nombre].focus();
+        return;
+      }
+      const datos = {};
+      campos.forEach((c) => (datos[c.nombre] = form.elements[c.nombre].value));
+      const boton = form.querySelector('[type=submit]');
+      boton.disabled = true;
+      try {
+        await alEnviar(datos, form);
+        m.cerrar();
+      } catch (err) {
+        mostrarErrorForm(form, err.message);
+      } finally {
+        boton.disabled = false;
+      }
+    });
+    return m;
+  }
+
+  // ---------------------------------------------------------------- menús desplegables
+  function cerrarMenus() {
+    document.querySelectorAll('.menu-flotante[data-menu]').forEach((menu) => {
+      document.removeEventListener('mousedown', menu._fuera);
+      document.removeEventListener('keydown', menu._tecla);
+      if (menu._boton) menu._boton.setAttribute('aria-expanded', 'false');
+      menu.remove();
+    });
+  }
+
+  // opciones: [{ texto, icono, accion, peligro }] o '-' para un separador
+  function abrirMenu(boton, opciones) {
+    const yaAbierto = boton.getAttribute('aria-expanded') === 'true';
+    cerrarMenus();
+    if (yaAbierto) return;
+    const menu = document.createElement('div');
+    menu.className = 'menu-flotante';
+    menu.dataset.menu = '';
+    menu.setAttribute('role', 'menu');
+    menu.innerHTML = opciones
+      .map((o, i) =>
+        o === '-'
+          ? '<div class="my-1 h-px bg-borde" role="separator"></div>'
+          : `<button type="button" role="menuitem" class="menu-opcion ${o.peligro ? 'peligro' : ''}" data-i="${i}">${icono(o.icono)}${esc(o.texto)}</button>`
+      )
+      .join('');
+    document.body.appendChild(menu);
+    const r = boton.getBoundingClientRect();
+    const izquierda = Math.max(8, Math.min(r.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 8));
+    menu.style.left = `${izquierda + window.scrollX}px`;
+    // Si no entra debajo del botón (cerca del borde inferior), se abre hacia arriba.
+    const alto = menu.offsetHeight;
+    const arriba = r.bottom + 6 + alto > window.innerHeight - 8 && r.top - 6 - alto > 8;
+    menu.style.top = `${(arriba ? r.top - 6 - alto : r.bottom + 6) + window.scrollY}px`;
+    menu.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-i]');
+      if (!b) return;
+      cerrarMenus();
+      opciones[b.dataset.i].accion();
+    });
+    menu._boton = boton;
+    menu._fuera = (e) => {
+      if (!menu.contains(e.target) && !boton.contains(e.target)) cerrarMenus();
+    };
+    menu._tecla = (e) => {
+      if (e.key === 'Escape') {
+        cerrarMenus();
+        boton.focus();
+      }
+    };
+    boton.setAttribute('aria-expanded', 'true');
+    setTimeout(() => document.addEventListener('mousedown', menu._fuera), 0);
+    document.addEventListener('keydown', menu._tecla);
+    const primero = menu.querySelector('button');
+    if (primero) primero.focus();
+  }
+
+  // ---------------------------------------------------------------- carcasa
+  const NAV = [
+    { id: 'dashboard', texto: 'Dashboard', icono: 'dashboard', href: '/app.html#dashboard' },
+    { id: 'mascotas', texto: 'Mascotas', icono: 'pets', href: '/app.html#mascotas' },
+    { id: 'historial', texto: 'Historial sanitario', icono: 'vital_signs', href: null },
+    { id: 'medicacion', texto: 'Medicación y vacunas', icono: 'vaccines', href: '/app.html#medicacion' },
+    { id: 'asistente', texto: 'Asistente', icono: 'forum', href: '/app.html#asistente' },
+    // Se muestra sólo si la cuenta es admin (pintarUsuario). El servidor igual lo valida.
+    { id: 'admin', texto: 'Administración', icono: 'admin_panel_settings', href: '/app.html#admin', soloAdmin: true },
+  ];
+
+  function recordarMascota(id) {
+    try {
+      localStorage.setItem('ultimaMascota', String(id));
+    } catch (e) { /* sin almacenamiento */ }
+  }
+
+  function hrefHistorial() {
+    let id = null;
+    try {
+      id = localStorage.getItem('ultimaMascota');
+    } catch (e) { /* sin almacenamiento */ }
+    return id ? `/historial.html?id=${encodeURIComponent(id)}` : '/app.html#mascotas';
+  }
+
+  function marcarNav(activo) {
+    document.querySelectorAll('[data-nav]').forEach((a) => {
+      if (a.dataset.nav === activo) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+      if (a.dataset.nav === 'historial') a.href = hrefHistorial();
+    });
+  }
+
+  function montarCarcasa(activo) {
+    const lateral = document.getElementById('carcasa-lateral');
+    lateral.innerHTML = `
+      <div data-velo class="fixed inset-0 z-40 bg-black/40 lg:hidden no-imprimir" hidden></div>
+      <aside data-panel class="fixed inset-y-0 left-0 z-50 w-64 -translate-x-full lg:translate-x-0 transition-transform duration-200 bg-surface-container-lowest border-r border-borde flex flex-col justify-between no-imprimir" aria-label="Navegación">
+        <div class="flex flex-col min-h-0">
+          <a href="/app.html#dashboard" class="h-16 px-4 flex items-center gap-2.5 border-b border-borde no-underline shrink-0">
+            <span class="w-8 h-8 rounded-lg bg-primary text-on-primary grid place-items-center">${icono('pets', '', 18)}</span>
+            <span class="flex flex-col leading-none">
+              <span class="text-headline-md">Gestión</span>
+              <span class="etiqueta mt-1">Veterinaria</span>
+            </span>
+          </a>
+          <nav class="p-3 flex flex-col gap-1 overflow-y-auto">
+            <p class="etiqueta px-3 pt-1 pb-2">Mis mascotas</p>
+            ${NAV.map((n) => `<a class="nav-item foco" data-nav="${n.id}" href="${n.href || hrefHistorial()}" ${n.soloAdmin ? 'hidden' : ''}>${icono(n.icono)}<span>${n.texto}</span></a>`).join('')}
+            <div class="mt-2 pt-2 border-t border-borde hidden md:block">
+              <button type="button" class="nav-item foco w-full" data-abrir-celular>${icono('smartphone')}<span>Abrir en el celular</span></button>
+            </div>
+          </nav>
+        </div>
+        <div class="m-3 p-3 rounded-xl bg-surface-container-low flex flex-col gap-2" data-estado-mail></div>
+      </aside>`;
+
+    const superior = document.getElementById('carcasa-superior');
+    superior.innerHTML = `
+      <div class="h-16 px-4 sm:px-6 lg:px-8 flex items-center gap-3 bg-surface-container-lowest/90 backdrop-blur border-b border-borde no-imprimir">
+        <button type="button" class="btn btn-fantasma btn-icono lg:hidden" data-abrir-nav aria-label="Abrir menú">${icono('menu')}</button>
+        <div class="relative flex-1 min-w-0 max-w-md" data-buscador>
+          <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline pointer-events-none" aria-hidden="true">search</span>
+          <input type="search" class="entrada bg-surface-container-low" style="padding-left:2.5rem" placeholder="Buscar mascota..." aria-label="Buscar mascota" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="resultados-busqueda">
+          <div id="resultados-busqueda" class="menu-flotante left-0 right-0 top-full mt-1.5" role="listbox" hidden></div>
+        </div>
+        <div class="flex items-center gap-1 sm:gap-2 ml-auto">
+          <button type="button" class="btn btn-secundario hidden md:inline-flex" data-notificar title="Revisar ahora qué dosis vencen y mandar los avisos">${icono('outgoing_mail')}<span>Notificar</span></button>
+          <button type="button" class="btn btn-fantasma btn-icono" data-tema></button>
+          <div class="h-6 w-px bg-borde mx-1 hidden sm:block"></div>
+          <div class="flex items-center gap-2 min-w-0" data-usuario></div>
+          <button type="button" class="btn btn-fantasma btn-icono" data-salir aria-label="Cerrar sesión" title="Cerrar sesión">${icono('logout')}</button>
+        </div>
+      </div>`;
+
+    // Menú lateral en celular
+    const panel = lateral.querySelector('[data-panel]');
+    const velo = lateral.querySelector('[data-velo]');
+    const abrirNav = (abrir) => {
+      panel.classList.toggle('-translate-x-full', !abrir);
+      velo.hidden = !abrir;
+    };
+    superior.querySelector('[data-abrir-nav]').addEventListener('click', () => abrirNav(true));
+    velo.addEventListener('click', () => abrirNav(false));
+    panel.addEventListener('click', (e) => {
+      if (e.target.closest('a')) abrirNav(false);
+    });
+    lateral.querySelector('[data-abrir-celular]').addEventListener('click', abrirEnCelular);
+
+    superior.querySelector('[data-salir]').addEventListener('click', async () => {
+      await fetch('/auth/logout', { method: 'POST' }).catch(() => {});
+      location.href = '/';
+    });
+    superior.querySelector('[data-notificar]').addEventListener('click', notificarAhora);
+    activarBotonesTema(superior);
+    activarBuscador(superior.querySelector('[data-buscador]'));
+    marcarNav(activo);
+  }
+
+  function pintarUsuario(u) {
+    const cont = document.querySelector('[data-usuario]');
+    if (!cont || !u) return;
+    const nombre = u.nombre || u.email;
+    const iniciales = nombre.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
+    const avatar = u.foto_url
+      ? `<img src="${esc(u.foto_url)}" alt="" class="w-8 h-8 rounded-full object-cover ring-2 ring-primary-fixed" referrerpolicy="no-referrer">`
+      : `<span class="w-8 h-8 rounded-full grid place-items-center bg-primary/10 text-primary text-label-md" aria-hidden="true">${esc(iniciales)}</span>`;
+    const admin = u.rol === 'admin';
+    cont.innerHTML = `<div class="text-right hidden xl:flex flex-col min-w-0">
+        <span class="text-label-md truncate">${esc(nombre)}</span>
+        <span class="text-body-sm text-on-surface-variant truncate">${esc(u.email)}</span>
+      </div>${admin ? `<span class="hidden sm:inline-flex">${insignia('Admin', 'info', 'shield_person')}</span>` : ''}${avatar}`;
+    document.querySelectorAll('[data-nav="admin"]').forEach((a) => (a.hidden = !admin));
+  }
+
+  // Latido: mientras la pestaña está visible, cada 2 minutos avisa que la persona sigue en línea
+  // (el panel de administración cuenta como "en línea" a quien tuvo actividad en los últimos 5).
+  function iniciarLatido() {
+    const latir = () => {
+      if (document.visibilityState === 'visible') fetch('/auth/me', { credentials: 'same-origin' }).catch(() => {});
+    };
+    setInterval(latir, 2 * 60 * 1000);
+    document.addEventListener('visibilitychange', latir);
+  }
+
+  // ---------------------------------------------------------------- avisos por correo
+  const anticipacion = (dias) => (dias === 0 ? 'el mismo día' : dias === 1 ? '1 día antes' : `${dias} días antes`);
+  const TEXTO_DIAS = { 0: 'El mismo día', 1: '1 día antes', 2: '2 días antes', 3: '3 días antes', 7: 'Una semana antes' };
+
+  // Recuadro "Recordatorios" de la barra lateral: muestra la configuración de ESTE usuario.
+  // Lo que falta del servidor (la cuenta de envío) se le explica distinto al admin que al resto.
+  function pintarEstadoMail() {
+    const cont = document.querySelector('[data-estado-mail]');
+    if (!cont) return;
+    const a = Estado.avisos;
+    if (!a) {
+      cont.innerHTML = `<span class="flex items-center gap-1.5 text-label-md">${icono('mark_email_read', 'text-primary', 18)}Recordatorios</span>`;
+      return;
+    }
+    const admin = Estado.usuario && Estado.usuario.rol === 'admin';
+    let estado = insignia('Activos', 'ok');
+    if (!a.activo) estado = insignia('Apagados', 'neutra');
+    else if (!a.envioActivo) estado = insignia('Sin enviar', 'aviso');
+    let pendiente = '';
+    if (a.activo && !a.envioActivo) {
+      pendiente = admin
+        ? '<p class="text-body-sm text-aviso">Falta la cuenta de envío del servidor (MAIL_USER y MAIL_PASS en el .env). Las dosis quedan pendientes hasta configurarla.</p>'
+        : '<p class="text-body-sm text-on-surface-variant">El servidor todavía no envía correos. Tu configuración queda guardada.</p>';
+    }
+    cont.innerHTML = `
+      <div class="flex items-center justify-between gap-2">
+        <span class="flex items-center gap-1.5 text-label-md">${icono('mark_email_read', 'text-primary', 18)}Recordatorios</span>
+        ${estado}
+      </div>
+      <p class="text-body-sm text-on-surface-variant">${
+        a.activo
+          ? `Te avisamos a <span class="text-on-surface font-medium break-all">${esc(a.destino)}</span> a las ${esc(a.hora)} hs, ${anticipacion(a.dias)}.`
+          : 'No recibís avisos por correo.'
+      }</p>
+      ${pendiente}
+      <button type="button" class="btn btn-secundario btn-sm" data-config-avisos>${icono('tune')}Configurar avisos</button>
+      <button type="button" class="btn btn-secundario btn-sm md:hidden" data-notificar-lateral>${icono('outgoing_mail')}Revisar avisos ahora</button>`;
+    cont.querySelector('[data-config-avisos]').addEventListener('click', abrirConfigAvisos);
+    // En pantallas chicas el botón "Notificar" de la barra superior no entra: va acá.
+    cont.querySelector('[data-notificar-lateral]').addEventListener('click', notificarAhora);
+  }
+
+  async function cargarAvisos() {
+    Estado.avisos = await api('/api/avisos');
+    pintarEstadoMail();
+    window.dispatchEvent(new CustomEvent('avisos-cambiados'));
+    return Estado.avisos;
+  }
+
+  // Ventana "Configurar avisos": correo, hora y anticipación (más un correo de prueba).
+  async function abrirConfigAvisos() {
+    let a;
+    try {
+      a = await cargarAvisos();
+    } catch (e) {
+      avisar(e.message, 'error');
+      return;
+    }
+    const leer = (form) => ({
+      activo: form.elements.activo.value === '1',
+      email: form.elements.email.value.trim(),
+      hora: form.elements.hora.value,
+      dias: Number(form.elements.dias.value),
+    });
+    formularioModal({
+      titulo: 'Configurar avisos',
+      subtitulo: 'Te mandamos un correo antes de cada dosis, a la dirección y hora que elijas.',
+      campos: [
+        { nombre: 'activo', etiqueta: 'Avisos por correo', tipo: 'select', ancho: 'completo', opciones: [['1', 'Sí, mandame avisos'], ['0', 'No, no quiero avisos']] },
+        {
+          nombre: 'email',
+          etiqueta: 'Correo donde recibirlos',
+          tipo: 'email',
+          ancho: 'completo',
+          placeholder: a.emailCuenta,
+          attrs: 'autocomplete="email" maxlength="255"',
+          ayuda: `Si lo dejás vacío, llegan a ${esc(a.emailCuenta)}.`,
+        },
+        { nombre: 'hora', etiqueta: 'Hora del aviso', tipo: 'time', requerido: true, attrs: 'step="300"', ayuda: 'Hora de Argentina.' },
+        { nombre: 'dias', etiqueta: 'Anticipación', tipo: 'select', opciones: a.opcionesDias.map((d) => [String(d), TEXTO_DIAS[d] || `${d} días antes`]) },
+      ],
+      valores: { activo: a.activo ? '1' : '0', email: a.email, hora: a.hora, dias: String(a.dias) },
+      enviar: 'Guardar',
+      alMontar(form) {
+        // Con los avisos apagados, el resto de los campos no aplica.
+        const sincronizar = () => {
+          const apagado = form.elements.activo.value === '0';
+          ['email', 'hora', 'dias'].forEach((n) => (form.elements[n].disabled = apagado));
+        };
+        form.elements.activo.addEventListener('change', sincronizar);
+        sincronizar();
+        // Botón de prueba: guarda lo que está en pantalla y manda un correo de muestra.
+        const fila = form.querySelector('[data-cancelar]').parentElement;
+        fila.classList.add('flex-wrap'); // en celular los tres botones no entran en una fila
+        fila.insertAdjacentHTML(
+          'afterbegin',
+          `<button type="button" class="btn btn-fantasma mr-auto" data-prueba>${icono('send')}Mandarme una prueba</button>`
+        );
+        form.querySelector('[data-prueba]').addEventListener('click', async (e) => {
+          const boton = e.currentTarget;
+          if (form.elements.activo.value === '0') return avisar('Activá los avisos para mandarte una prueba.', 'info');
+          if (!form.elements.hora.value) return avisar('Elegí la hora del aviso.', 'info');
+          boton.disabled = true;
+          try {
+            await api('/api/avisos', { metodo: 'PUT', cuerpo: leer(form) });
+            const r = await api('/api/avisos/prueba', { metodo: 'POST' });
+            avisar(
+              r.simulado
+                ? 'Guardado. El servidor todavía no envía correos, así que la prueba no salió.'
+                : `Te mandamos un correo de prueba a ${r.destino}.`,
+              r.simulado ? 'info' : 'ok'
+            );
+            await cargarAvisos();
+          } catch (err) {
+            avisar(err.message, 'error');
+          } finally {
+            boton.disabled = false;
+          }
+        });
+      },
+      alEnviar: async (_, form) => {
+        await api('/api/avisos', { metodo: 'PUT', cuerpo: leer(form) });
+        await cargarAvisos();
+        avisar('Avisos guardados.');
+      },
+    });
+  }
+
+  async function notificarAhora() {
+    try {
+      const r = await api('/api/notificaciones/probar', { metodo: 'POST' });
+      if (r.apagados) avisar('Tenés los avisos por correo apagados. Activalos en "Configurar avisos".', 'info');
+      else if (!r.avisos) avisar('No hay dosis por vencer para avisar ahora.', 'info');
+      else if (r.simulado) avisar(`Tenés ${r.avisos} dosis por vencer, pero el servidor todavía no envía correos.`, 'info');
+      else avisar(`Te mandamos ${r.avisos} aviso(s) a ${r.destino}.`);
+    } catch (e) {
+      avisar(e.message, 'error');
+    }
+  }
+
+  // "Abrir en el celular": direcciones de esta PC en la red, con su código QR.
+  async function abrirEnCelular() {
+    const m = abrirModal({
+      titulo: 'Abrir en el celular',
+      subtitulo: 'Escaneá el código con la cámara del celular, o escribí la dirección en su navegador.',
+      cuerpo: cargando('Buscando las direcciones de esta PC...'),
+    });
+    let dirs;
+    try {
+      dirs = (await api('/api/red')).direcciones;
+    } catch (e) {
+      m.cuerpo.innerHTML = `<p class="text-body-md text-error">${esc(e.message)}</p>`;
+      return;
+    }
+    if (!dirs.length) {
+      m.cuerpo.innerHTML = estadoVacio({
+        icono: 'wifi_off',
+        titulo: 'Esta PC no está conectada a ninguna red',
+        texto: 'Conectala al WiFi o al router y volvé a intentar.',
+      });
+      return;
+    }
+    let elegida = 0;
+    const consejo = (ic, texto) => `<li class="flex items-start gap-2">${icono(ic, 'mt-px', 16)}<span>${texto}</span></li>`;
+    const pintar = () => {
+      const d = dirs[elegida];
+      m.cuerpo.innerHTML = `
+        ${
+          dirs.length > 1
+            ? `<div class="flex flex-wrap gap-2 mb-4" role="tablist" aria-label="Red">${dirs
+                .map((x, i) => `<button type="button" role="tab" class="pestana" aria-selected="${i === elegida}" data-dir="${i}">${esc(x.nombre)}</button>`)
+                .join('')}</div>`
+            : ''
+        }
+        <div class="flex flex-col sm:flex-row items-center gap-5">
+          <div class="w-44 h-44 shrink-0 rounded-xl bg-white p-2 border border-borde [&>svg]:w-full [&>svg]:h-full" role="img" aria-label="Código QR de ${esc(d.url)}">${d.qr}</div>
+          <div class="flex flex-col gap-3 min-w-0 w-full">
+            <div><p class="etiqueta">Dirección</p><p class="text-headline-md break-all mt-1">${esc(d.url)}</p></div>
+            <button type="button" class="btn btn-secundario btn-sm w-fit" data-copiar>${icono('content_copy')}Copiar dirección</button>
+          </div>
+        </div>
+        <ul class="mt-5 flex flex-col gap-2 text-body-sm text-on-surface-variant">
+          ${consejo('wifi', 'El celular tiene que estar conectado a la misma red que esta PC.')}
+          ${dirs.length > 1 ? consejo('lan', 'Si una dirección no abre, probá con la otra: las de programas como VirtualBox o WSL no sirven.') : ''}
+          ${consejo('shield', 'Si no carga, el Firewall de Windows tiene que permitir a Node.js en redes privadas.')}
+          ${consejo('group', 'Cualquiera conectado a tu misma red puede abrir la app y entrar como demo.')}
+        </ul>`;
+      m.cuerpo.querySelectorAll('[data-dir]').forEach((b) =>
+        b.addEventListener('click', () => {
+          elegida = Number(b.dataset.dir);
+          pintar();
+        })
+      );
+      m.cuerpo.querySelector('[data-copiar]').addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(d.url);
+          avisar('Dirección copiada.');
+        } catch (e) {
+          avisar(`No se pudo copiar. La dirección es ${d.url}`, 'info');
+        }
+      });
+    };
+    pintar();
+  }
+
+  // Buscador de la barra superior
+  function activarBuscador(caja) {
+    const input = caja.querySelector('input');
+    const lista = caja.querySelector('[role=listbox]');
+    let elegido = -1;
+
+    async function mascotas() {
+      if (!Estado.mascotas) Estado.mascotas = await api('/api/mascotas?incluirBaja=1');
+      return Estado.mascotas;
+    }
+    function cerrar() {
+      lista.hidden = true;
+      input.setAttribute('aria-expanded', 'false');
+      elegido = -1;
+    }
+    function marcar() {
+      lista.querySelectorAll('a').forEach((a, i) => a.classList.toggle('bg-surface-container-high', i === elegido));
+    }
+    input.addEventListener('input', async () => {
+      const q = normalizar(input.value);
+      if (!q) return cerrar();
+      let todas;
+      try {
+        todas = await mascotas();
+      } catch (e) {
+        return cerrar();
+      }
+      const hallazgos = todas.filter((m) => normalizar(`${m.nombre} ${m.tipo_animal}`).includes(q)).slice(0, 6);
+      lista.innerHTML = hallazgos.length
+        ? hallazgos
+            .map(
+              (m) => `<a role="option" href="/historial.html?id=${m.id}" class="menu-opcion no-underline">
+                ${avatarMascota(m, 'w-8 h-8')}
+                <span class="min-w-0"><span class="block truncate">${esc(m.nombre)}</span>
+                <span class="block text-body-sm text-on-surface-variant">${esc(m.tipo_animal)}${!m.activo || m.fecha_deceso ? ' · de baja' : ''}</span></span></a>`
+            )
+            .join('')
+        : `<p class="px-3 py-2 text-body-md text-on-surface-variant">Sin resultados para "${esc(input.value)}".</p>`;
+      lista.hidden = false;
+      input.setAttribute('aria-expanded', 'true');
+      elegido = -1;
+    });
+    input.addEventListener('keydown', (e) => {
+      const opciones = lista.querySelectorAll('a');
+      if (e.key === 'ArrowDown' && opciones.length) {
+        e.preventDefault();
+        elegido = (elegido + 1) % opciones.length;
+        marcar();
+      } else if (e.key === 'ArrowUp' && opciones.length) {
+        e.preventDefault();
+        elegido = (elegido - 1 + opciones.length) % opciones.length;
+        marcar();
+      } else if (e.key === 'Enter' && opciones.length) {
+        e.preventDefault();
+        location.href = opciones[Math.max(elegido, 0)].href;
+      } else if (e.key === 'Escape') {
+        cerrar();
+      }
+    });
+    document.addEventListener('mousedown', (e) => {
+      if (!caja.contains(e.target)) cerrar();
+    });
+  }
+
+  function mostrarSinBase(salud) {
+    document.getElementById('contenido').innerHTML = `<div class="tarjeta mt-6">${estadoVacio({
+      icono: 'cloud_off',
+      titulo: 'No hay conexión con la base de datos',
+      texto: esc(salud.motivo || 'El servidor no puede conectarse a MySQL.'),
+      accion: `<button type="button" class="btn btn-primario" onclick="location.reload()">${icono('refresh')}Reintentar</button>`,
+    })}</div>`;
+  }
+
+  // Arranque común: carcasa, estado del sistema y usuario. Devuelve null si no hay base.
+  async function iniciarPagina(activo) {
+    montarCarcasa(activo);
+    let salud;
+    try {
+      const r = await fetch('/api/salud');
+      salud = await r.json();
+    } catch (e) {
+      salud = { db: false, motivo: 'No se pudo conectar con el servidor.' };
+    }
+    Estado.salud = salud;
+    pintarEstadoMail();
+    // Sin "Entrar como demo" no hay forma de entrar desde otro dispositivo (Google sólo vuelve a
+    // la PC), así que "Abrir en el celular" llevaría a un login sin opciones: se oculta.
+    const celular = document.querySelector('[data-abrir-celular]');
+    if (celular && !salud.devLogin) celular.parentElement.hidden = true;
+    if (!salud.db) {
+      mostrarSinBase(salud);
+      return null;
+    }
+    const { user } = await api('/auth/me');
+    Estado.usuario = user;
+    pintarUsuario(user);
+    iniciarLatido();
+    try {
+      await cargarAvisos();
+    } catch (e) { /* el recuadro de Recordatorios queda sin detalle; la página sigue */ }
+    return user;
+  }
+
+  // Modal "Registrar dosis" (lo usan el dashboard, la agenda y la ficha). Resuelve true si se registró.
+  function registrarDosis(med) {
+    return new Promise((resolve) => {
+      const frec = Fechas.describirFrecuencia(med.frecuencia_valor, med.frecuencia_unidad);
+      formularioModal({
+        titulo: 'Registrar dosis aplicada',
+        subtitulo: `${esc(med.nombre)}${med.mascota ? ` · ${esc(med.mascota)}` : ''}`,
+        campos: [
+          {
+            nombre: 'fecha',
+            etiqueta: 'Fecha en que se aplicó',
+            tipo: 'date',
+            requerido: true,
+            ancho: 'completo',
+            attrs: `max="${Fechas.hoyISO()}"`,
+            ayuda: frec
+              ? `La próxima dosis se programa sola (${frec}) y se vuelve a avisar por correo.`
+              : 'Esta medicación no tiene frecuencia cargada, así que la próxima dosis queda sin fecha.',
+          },
+        ],
+        valores: { fecha: Fechas.hoyISO() },
+        enviar: 'Registrar dosis',
+        alCerrar: () => resolve(false),
+        alEnviar: async (d) => {
+          const r = await api(`/api/medicaciones/${med.id}/aplicar`, { metodo: 'POST', cuerpo: d });
+          avisar(r.proxima_fecha ? `Dosis registrada. Próxima: ${fecha(r.proxima_fecha)}.` : 'Dosis registrada.');
+          resolve(true);
+        },
+      });
+    });
+  }
+
+  window.UI = {
+    Estado, esc, fecha, fechaLarga, diasHasta, relativo, edadTexto, numero, kg, tipoLegible, ICONO_TIPO,
+    normalizar, icono, insignia, estadoDosis, insigniaDosis, avatarMascota, cargando, estadoVacio,
+    api, ErrorApi, avisar, abrirModal, confirmar, formularioModal, htmlCampo, abrirMenu, cerrarMenus,
+    iniciarPagina, marcarNav, recordarMascota, registrarDosis, activarBotonesTema, ponerTema,
+    abrirConfigAvisos,
+  };
+})();

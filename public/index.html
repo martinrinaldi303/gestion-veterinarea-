@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" />
+    <link rel="icon" href="/icono.svg" type="image/svg+xml" />
+    <title>Gestión Veterinaria · Ingresar</title>
+    <script>
+      try {
+        var t = localStorage.getItem('tema');
+        if (t === 'oscuro' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.classList.add('dark');
+          document.querySelector('meta[name=theme-color]').content = '#161d1b';
+        }
+      } catch (e) {}
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block" rel="stylesheet" />
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+    <script src="/js/tw-config.js"></script>
+    <link rel="stylesheet" href="/css/tema.css" />
+  </head>
+  <body class="min-h-screen">
+    <div class="min-h-screen grid lg:grid-cols-2">
+      <!-- Panel de marca -->
+      <section class="hidden lg:flex flex-col justify-between p-12 bg-primary-container text-on-primary-container">
+        <div class="flex items-center gap-3">
+          <span class="w-10 h-10 rounded-xl grid place-items-center bg-on-primary-container/15">
+            <span class="material-symbols-outlined" aria-hidden="true">pets</span>
+          </span>
+          <span class="text-headline-md">Gestión Veterinaria</span>
+        </div>
+        <div class="max-w-md">
+          <h1 class="text-[2.5rem] leading-[1.1] font-semibold tracking-tight">La salud de tus mascotas, siempre al día.</h1>
+          <p class="mt-4 text-body-lg opacity-90">Registrá medicación, vacunas, intervenciones y peso. Te avisamos por correo antes de cada dosis.</p>
+          <ul class="mt-10 flex flex-col gap-5">
+            <li class="flex items-start gap-3">
+              <span class="material-symbols-outlined mt-0.5" aria-hidden="true">vaccines</span>
+              <span><span class="font-semibold">Medicación con frecuencia.</span> Cargás cada cuánto se aplica y la próxima dosis se calcula sola.</span>
+            </li>
+            <li class="flex items-start gap-3">
+              <span class="material-symbols-outlined mt-0.5" aria-hidden="true">mark_email_read</span>
+              <span><span class="font-semibold">Avisos por correo.</span> Un recordatorio antes de cada vencimiento.</span>
+            </li>
+            <li class="flex items-start gap-3">
+              <span class="material-symbols-outlined mt-0.5" aria-hidden="true">monitoring</span>
+              <span><span class="font-semibold">Dashboard y asistente.</span> Preguntá por tus datos y mirá los gráficos.</span>
+            </li>
+          </ul>
+        </div>
+        <p class="text-body-sm opacity-80">Tus datos quedan en tu propia base de datos.</p>
+      </section>
+
+      <!-- Ingreso -->
+      <main class="flex flex-col p-4 sm:p-8">
+        <div class="flex items-center justify-between">
+          <span class="flex items-center gap-2 lg:invisible">
+            <span class="w-8 h-8 rounded-lg grid place-items-center bg-primary text-on-primary">
+              <span class="material-symbols-outlined" style="font-size: 18px" aria-hidden="true">pets</span>
+            </span>
+            <span class="text-headline-md">Gestión Veterinaria</span>
+          </span>
+          <button type="button" class="btn btn-fantasma btn-icono" data-tema></button>
+        </div>
+
+        <div class="flex-1 grid place-items-center py-10">
+          <div class="w-full max-w-sm">
+            <h2 class="text-headline-lg">Ingresar</h2>
+            <p class="text-body-md text-on-surface-variant mt-1">Entrá con tu cuenta para ver la ficha de tus mascotas.</p>
+            <div id="avisos" class="mt-6 flex flex-col gap-3"></div>
+            <div id="botones" class="mt-6 flex flex-col gap-3">
+              <div class="flex items-center gap-2 text-body-md text-on-surface-variant">
+                <span class="material-symbols-outlined girando" aria-hidden="true">progress_activity</span>Verificando el sistema...
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <script src="/js/fechas.js"></script>
+    <script src="/js/comun.js"></script>
+    <script>
+      (async () => {
+        const { esc, icono, activarBotonesTema } = UI;
+        activarBotonesTema();
+        const avisos = document.getElementById('avisos');
+        const botones = document.getElementById('botones');
+
+        function caja(tipo, titulo, texto) {
+          const estilos = {
+            error: ['bg-error/10 text-error', 'error'],
+            info: ['bg-surface-container-low text-on-surface-variant border border-borde', 'info'],
+          }[tipo];
+          avisos.insertAdjacentHTML(
+            'beforeend',
+            `<div class="flex items-start gap-2.5 rounded-xl px-3.5 py-3 text-body-md ${estilos[0]}" role="${tipo === 'error' ? 'alert' : 'status'}">
+              ${icono(estilos[1], 'mt-0.5', 18)}
+              <div><p class="font-semibold">${esc(titulo)}</p>${texto ? `<p class="mt-0.5">${esc(texto)}</p>` : ''}</div>
+            </div>`
+          );
+        }
+
+        const error = new URLSearchParams(location.search).get('error');
+        if (error === 'auth') caja('error', 'No se pudo iniciar sesión con Google.', 'Probá de nuevo.');
+        if (error === 'google') caja('error', 'El ingreso con Google todavía no está configurado.', 'Faltan GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en el archivo .env.');
+        if (error === 'suspendida') caja('error', 'Tu cuenta está suspendida.', 'Hablá con un administrador para que la reactive.');
+        if (error === 'no-autorizada') caja('error', 'Tu cuenta todavía no está habilitada.', 'Pedile a un administrador que la agregue desde el panel de administración.');
+
+        let salud;
+        try {
+          salud = await (await fetch('/api/salud')).json();
+        } catch (e) {
+          salud = { db: false, motivo: 'No se pudo conectar con el servidor.' };
+        }
+
+        if (salud.db) {
+          const me = await fetch('/auth/me').catch(() => null);
+          if (me && me.ok) return location.replace('/app.html');
+        } else {
+          caja('error', 'No hay conexión con la base de datos', salud.motivo);
+        }
+
+        // Google sólo vuelve a BASE_URL (http://localhost:3000). Si la app se abrió con otra dirección:
+        // - desde esta misma PC (por ejemplo con la IP de la red): el botón arranca el ingreso en
+        //   BASE_URL y funciona (después de entrar seguís en localhost);
+        // - desde otro dispositivo (el celular): Google no puede volver, así que no se ofrece.
+        let origenGoogle = null;
+        try {
+          origenGoogle = new URL(salud.baseUrl).origin;
+        } catch (e) { /* BASE_URL mal escrita: se usa la dirección actual */ }
+        const otraDireccion = Boolean(origenGoogle) && origenGoogle !== location.origin;
+        const conGoogle = salud.googleHabilitado && (!otraDireccion || salud.mismoEquipo);
+        const hrefGoogle = otraDireccion ? `${origenGoogle}/auth/google` : '/auth/google';
+
+        const partes = [];
+        if (conGoogle) {
+          partes.push(`<a href="${esc(hrefGoogle)}" class="btn btn-secundario h-11 w-full text-body-md">
+            <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+              <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/>
+              <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/>
+              <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/>
+              <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/>
+            </svg>
+            Continuar con Google</a>`);
+        }
+        if (salud.devLogin) {
+          partes.push(`<button type="button" id="demo" class="btn ${conGoogle ? 'btn-fantasma' : 'btn-primario'} h-11 w-full text-body-md">
+            ${icono('science')}Entrar como demo</button>`);
+        }
+        botones.innerHTML = partes.join('');
+
+        const googleNoDisponibleAca = salud.googleHabilitado && otraDireccion && !salud.mismoEquipo;
+        if (googleNoDisponibleAca) {
+          caja(
+            'info',
+            'Desde este dispositivo no se puede entrar con Google',
+            `Google sólo vuelve a ${salud.baseUrl}, que es la PC donde corre la app: entrá desde esa PC.${salud.devLogin ? ' O usá "Entrar como demo".' : ''}`
+          );
+        } else if (!salud.googleHabilitado) {
+          caja('info', 'Ingreso con Google sin configurar', 'Cargá GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en .env y reiniciá el servidor.');
+        }
+        if (!partes.length && !googleNoDisponibleAca) {
+          caja('info', 'No hay ningún método de ingreso habilitado', 'Configurá Google en .env (o, sólo para probar, ALLOW_DEV_LOGIN=true).');
+        }
+
+        const demo = document.getElementById('demo');
+        if (demo) {
+          demo.addEventListener('click', async () => {
+            demo.disabled = true;
+            const r = await fetch('/auth/dev', { method: 'POST' }).catch(() => null);
+            if (r && r.ok) return location.replace('/app.html');
+            const datos = r ? await r.json().catch(() => ({})) : {};
+            caja('error', datos.error || 'No se pudo entrar.', datos.detalle || '');
+            demo.disabled = false;
+          });
+        }
+      })();
+    </script>
+  </body>
+</html>

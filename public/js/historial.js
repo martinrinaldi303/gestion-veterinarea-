@@ -1,0 +1,819 @@
+// Historial sanitario de UNA mascota (historial.html?id=N): el diseño de Google Stitch
+// conectado a GET /api/mascotas/:id. Sólo muestra datos que el sistema registra.
+(function () {
+  'use strict';
+  const {
+    esc, fecha, relativo, edadTexto, numero, kg, tipoLegible, ICONO_TIPO, icono, insignia,
+    insigniaDosis, estadoDosis, cargando, estadoVacio, api, avisar, confirmar, formularioModal,
+    abrirMenu, registrarDosis, Estado,
+  } = UI;
+
+  const contenido = document.getElementById('contenido');
+  const id = Number(new URLSearchParams(location.search).get('id'));
+  let F = null; // ficha: { mascota, medicaciones, enfermedades, intervenciones, pesos, carnets, aplicaciones }
+
+  const PESTANAS = [
+    { id: 'todo', texto: 'Historial completo', icono: 'history_edu' },
+    { id: 'enfermedades', texto: 'Enfermedades', icono: 'stethoscope', cuenta: () => F.enfermedades.length },
+    { id: 'medicaciones', texto: 'Medicaciones', icono: 'medication', cuenta: () => noVacunas().length },
+    { id: 'carnet', texto: 'Carnet de vacunación', icono: 'vaccines', cuenta: () => vacunas().length },
+    { id: 'intervenciones', texto: 'Intervenciones', icono: 'surgical', cuenta: () => F.intervenciones.length },
+    { id: 'peso', texto: 'Evolución de peso', icono: 'monitor_weight' },
+  ];
+  // Qué secciones muestra cada pestaña (null = todas)
+  const SECCIONES = {
+    todo: null,
+    enfermedades: ['enfermedades'],
+    medicaciones: ['medicaciones', 'hitos', 'dosis'],
+    carnet: ['carnet'],
+    intervenciones: ['intervenciones'],
+    peso: ['peso'],
+  };
+  let pestana = SECCIONES[location.hash.slice(1)] !== undefined ? location.hash.slice(1) : 'todo';
+
+  const vacunas = () => F.medicaciones.filter((m) => m.tipo === 'vacuna');
+  const noVacunas = () => F.medicaciones.filter((m) => m.tipo !== 'vacuna');
+  const deBaja = () => !F.mascota.activo || Boolean(F.mascota.fecha_deceso);
+  const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
+
+  // ------------------------------------------------------------ carga
+  async function cargar() {
+    try {
+      F = await api(`/api/mascotas/${id}`);
+    } catch (e) {
+      contenido.innerHTML = `<div class="tarjeta mt-6">${estadoVacio({
+        icono: e.status === 404 ? 'search_off' : 'error',
+        titulo: e.status === 404 ? 'No encontramos esa mascota' : 'No se pudo cargar la ficha',
+        texto: e.status === 404 ? 'Puede que el enlace sea viejo o que la mascota sea de otra cuenta.' : esc(e.message),
+        accion: '<a href="/app.html#mascotas" class="btn btn-primario">Ir a mis mascotas</a>',
+      })}</div>`;
+      if (e.status === 404) {
+        try {
+          localStorage.removeItem('ultimaMascota');
+        } catch (err) { /* sin almacenamiento */ }
+        UI.marcarNav('historial');
+      }
+      return;
+    }
+    UI.recordarMascota(id);
+    UI.marcarNav('historial');
+    document.title = `${F.mascota.nombre} · Historial sanitario`;
+    pintar();
+  }
+
+  // ------------------------------------------------------------ armado de la página
+  function pintar() {
+    const todo = pestana === 'todo';
+    contenido.innerHTML = `<div class="flex flex-col gap-6">
+      ${barraAcciones()}
+      ${cabecera()}
+      <div class="flex gap-2 overflow-x-auto sin-barra no-imprimir" role="tablist" aria-label="Secciones de la ficha">
+        ${PESTANAS.map(
+          (p) => `<button type="button" role="tab" class="pestana" aria-selected="${p.id === pestana}" data-pestana="${p.id}">
+            ${icono(p.icono)}${p.texto}${p.cuenta ? ` (${p.cuenta()})` : ''}</button>`
+        ).join('')}
+      </div>
+      <div class="grid grid-cols-1 ${todo ? 'xl:grid-cols-12' : ''} gap-6 items-start">
+        <div class="${todo ? 'xl:col-span-8' : ''} flex flex-col gap-6 min-w-0">
+          ${secEnfermedades()}${secMedicaciones()}${secCarnet()}${secIntervenciones()}
+        </div>
+        <div class="${todo ? 'xl:col-span-4' : ''} flex flex-col gap-6 min-w-0">
+          ${secPeso()}${secHitos()}${secDosis()}
+        </div>
+      </div>
+    </div>`;
+
+    const visibles = SECCIONES[pestana];
+    contenido.querySelectorAll('[data-sec]').forEach((s) => {
+      s.hidden = Boolean(visibles) && !visibles.includes(s.dataset.sec);
+    });
+    dibujarPeso();
+  }
+
+  function barraAcciones() {
+    const m = F.mascota;
+    return `<div class="flex flex-col md:flex-row md:items-center justify-between gap-3 no-imprimir">
+      <nav aria-label="Ubicación" class="flex items-center gap-1 etiqueta flex-wrap">
+        <a href="/app.html#mascotas" class="hover:text-primary">Mascotas</a>${icono('chevron_right', '', 14)}
+        <span>${esc(m.tipo_animal)}</span>${icono('chevron_right', '', 14)}
+        <span class="text-on-surface">${esc(m.nombre)}</span>
+      </nav>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" class="btn btn-secundario" data-imprimir aria-label="Imprimir ficha" title="Imprimir ficha">${icono('print')}<span class="hidden sm:inline">Imprimir ficha</span></button>
+        <button type="button" class="btn btn-secundario" data-editar aria-label="Editar datos" title="Editar datos">${icono('edit')}<span class="hidden sm:inline">Editar</span></button>
+        <button type="button" class="btn btn-primario" data-nuevo aria-haspopup="menu" aria-expanded="false">${icono('add')}Nuevo registro${icono('expand_more')}</button>
+        <button type="button" class="btn btn-secundario btn-icono" data-mas aria-haspopup="menu" aria-expanded="false" aria-label="Más acciones">${icono('more_vert')}</button>
+      </div>
+    </div>`;
+  }
+
+  function cabecera() {
+    const m = F.mascota;
+    const edad = edadTexto(m.fecha_nacimiento);
+    const castrado = F.intervenciones.some((i) => i.tipo === 'castracion');
+    const atrasadas = F.medicaciones.filter((md) => (estadoDosis(md.proxima_fecha).dias ?? 0) < 0).length;
+    const ultimoPeso = F.pesos[F.pesos.length - 1];
+
+    let pastilla = insignia('Activa', 'ok', 'verified');
+    if (m.fecha_deceso) pastilla = insignia('Deceso', 'neutra', 'local_florist');
+    else if (!m.activo) pastilla = insignia('De baja', 'neutra', 'archive');
+
+    const insignias = [];
+    if (F.medicaciones.length) insignias.push(insignia(plural(F.medicaciones.length, 'medicación activa', 'medicaciones activas'), 'ok', 'medication'));
+    if (atrasadas && !deBaja()) insignias.push(insignia(plural(atrasadas, 'dosis atrasada', 'dosis atrasadas'), 'critico', 'error'));
+    if (!deBaja()) {
+      const av = Estado.avisos; // configuración de avisos del usuario (comun.js)
+      if (av && !av.activo) insignias.push(insignia('Avisos por correo apagados', 'neutra', 'notifications_off'));
+      else if (av && av.envioActivo) insignias.push(insignia('Avisos por correo', 'info', 'forward_to_inbox'));
+      else insignias.push(insignia('Avisos por correo sin activar', 'neutra', 'mail'));
+    }
+
+    const proximas = F.medicaciones.filter((md) => md.proxima_fecha).sort((a, b) => a.proxima_fecha.localeCompare(b.proxima_fecha));
+    const prox = proximas[0];
+
+    return `<section class="tarjeta p-5 flex flex-col xl:flex-row gap-5">
+      <div class="flex flex-col sm:flex-row items-start sm:items-center gap-4 xl:min-w-[340px]">
+        <div class="relative w-28 h-28 sm:w-32 sm:h-32 shrink-0 rounded-xl overflow-hidden bg-surface-container-high group">
+          ${
+            m.foto_url
+              ? `<img src="${esc(m.foto_url)}" alt="Foto de ${esc(m.nombre)}" class="w-full h-full object-cover">`
+              : `<div class="w-full h-full grid place-items-center bg-primary/10 text-primary" aria-hidden="true">${icono('pets', '', 44)}</div>`
+          }
+          <span class="absolute bottom-1.5 right-1.5">${pastilla}</span>
+          <label for="subir-foto" class="no-imprimir absolute inset-0 grid place-items-center bg-black/45 text-white opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity cursor-pointer">
+            <span class="flex flex-col items-center gap-1 text-body-sm font-medium">${icono('photo_camera', '', 22)}${m.foto_url ? 'Cambiar foto' : 'Agregar foto'}</span>
+          </label>
+          <label for="subir-foto" class="no-imprimir absolute top-1.5 right-1.5 w-8 h-8 rounded-full grid place-items-center bg-surface-container-lowest/90 text-on-surface cursor-pointer shadow" title="${m.foto_url ? 'Cambiar foto' : 'Agregar foto'}">${icono('photo_camera', '', 18)}</label>
+          <input id="subir-foto" type="file" accept="image/jpeg,image/png,image/webp,image/gif" class="sr-only" data-subir-foto aria-label="${m.foto_url ? 'Cambiar foto' : 'Agregar foto'}">
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-headline-xl break-words">${esc(m.nombre)}</h1>
+          <p class="text-body-md text-on-surface-variant mt-0.5">${esc(m.tipo_animal)}${edad ? ` · ${edad}` : ''}${castrado ? ' · Castrado/a' : ''}</p>
+          <div class="flex flex-wrap gap-1.5 mt-3">${insignias.join('')}</div>
+        </div>
+      </div>
+
+      <dl class="grid grid-cols-2 md:grid-cols-3 gap-4 flex-1 panel-suave p-4 content-start">
+        <div>
+          <dt class="etiqueta">Edad</dt>
+          <dd class="text-headline-md mt-0.5">${edad || '—'}</dd>
+          <dd class="text-body-sm text-on-surface-variant num">${m.fecha_nacimiento ? `Nac.: ${fecha(m.fecha_nacimiento)}` : 'Sin fecha de nacimiento'}</dd>
+        </div>
+        <div>
+          <dt class="etiqueta">Peso actual</dt>
+          <dd class="mt-0.5 flex items-baseline gap-1">${
+            m.peso_kg != null
+              ? `<span class="text-headline-md text-primary num">${numero(m.peso_kg)}</span><span class="text-label-sm text-on-surface-variant">kg</span>`
+              : '<span class="text-headline-md">—</span>'
+          }</dd>
+          <dd class="text-body-sm text-on-surface-variant">${ultimoPeso ? `Registrado el ${fecha(ultimoPeso.fecha)}` : 'Sin registrar'}</dd>
+        </div>
+        <div class="col-span-2 md:col-span-1">
+          <dt class="etiqueta">Alimentación</dt>
+          <dd class="text-body-md font-medium mt-0.5 break-words">${esc(m.tipo_alimento) || '—'}</dd>
+        </div>
+        <div class="col-span-2 md:col-span-3">
+          <dt class="etiqueta">Observaciones</dt>
+          <dd class="mt-1 flex items-start gap-2 bg-surface-container-lowest px-3 py-2 rounded-lg text-body-sm">
+            ${icono('info', 'text-secondary mt-px', 16)}<span class="font-medium whitespace-pre-line">${m.notas ? esc(m.notas) : 'Sin observaciones.'}</span>
+          </dd>
+          ${m.fecha_deceso ? `<dd class="text-body-sm text-on-surface-variant mt-2">Deceso registrado el ${fecha(m.fecha_deceso)}.</dd>` : ''}
+        </div>
+      </dl>
+
+      <div class="flex flex-col justify-between gap-3 p-4 rounded-xl panel-suave xl:w-[260px]">
+        <div class="flex flex-col gap-1 min-w-0">
+          <span class="etiqueta">Próxima dosis</span>
+          ${
+            prox
+              ? `<span class="text-headline-md break-words">${esc(prox.nombre)}</span>
+                 <span class="text-body-sm text-on-surface-variant">${tipoLegible(prox.tipo)}${prox.dosis ? ` · ${esc(prox.dosis)}` : ''}</span>
+                 <span class="flex items-center gap-2 mt-2 flex-wrap"><span class="text-label-md num">${fecha(prox.proxima_fecha)}</span>${insigniaDosis(prox.proxima_fecha)}</span>`
+              : '<span class="text-body-md text-on-surface-variant">No hay dosis programadas.</span>'
+          }
+        </div>
+        ${
+          prox
+            ? `<button type="button" class="btn btn-primario btn-sm no-imprimir" data-aplicar="${prox.id}">${icono('check')}Registrar dosis</button>`
+            : `<button type="button" class="btn btn-secundario btn-sm no-imprimir" data-agregar="medicaciones">${icono('add')}Agregar medicación</button>`
+        }
+      </div>
+    </section>`;
+  }
+
+  // ------------------------------------------------------------ secciones
+  function seccion(clave, ic, titulo, subtitulo, acciones, cuerpo) {
+    return `<section class="tarjeta overflow-hidden" id="seccion-${clave}" data-sec="${clave}">
+      <div class="tarjeta-cabecera">
+        <div class="flex items-center gap-3 min-w-0">${icono(ic, 'text-primary', 22)}
+          <div class="min-w-0"><h2 class="text-headline-md">${titulo}</h2>
+          ${subtitulo ? `<p class="text-body-sm text-on-surface-variant">${subtitulo}</p>` : ''}</div>
+        </div>
+        ${acciones ? `<div class="flex flex-wrap gap-2 no-imprimir">${acciones}</div>` : ''}
+      </div>
+      <div class="p-4 sm:p-5">${cuerpo}</div>
+    </section>`;
+  }
+
+  const botonAgregar = (tipo, texto, ic = 'add_circle') =>
+    `<button type="button" class="btn btn-secundario btn-sm" data-agregar="${tipo}">${icono(ic)}${texto}</button>`;
+
+  const accionesRegistro = (tabla, rid, nombre) => `<div class="flex gap-0.5 no-imprimir">
+      <button type="button" class="btn btn-fantasma btn-sm btn-icono" data-editar-reg="${tabla}:${rid}" aria-label="Editar ${esc(nombre)}" title="Editar">${icono('edit')}</button>
+      <button type="button" class="btn btn-fantasma btn-sm btn-icono" data-borrar-reg="${tabla}:${rid}" aria-label="Eliminar ${esc(nombre)}" title="Eliminar">${icono('delete')}</button>
+    </div>`;
+
+  const vacio = (texto) => `<p class="text-body-md text-on-surface-variant">${texto}</p>`;
+
+  function secEnfermedades() {
+    const ESTADO = {
+      activa: ['Activa', 'aviso', 'monitor_heart'],
+      cronica: ['Crónica', 'info', 'all_inclusive'],
+      tratada: ['Tratada', 'ok', 'check_circle'],
+    };
+    const cuerpo = F.enfermedades.length
+      ? `<div class="flex flex-col gap-3">${F.enfermedades
+          .map((r) => {
+            const [txt, clase, ic] = ESTADO[r.estado] || [r.estado, 'neutra'];
+            return `<article class="${r.estado === 'tratada' ? 'border border-borde' : 'panel-suave'} p-4 rounded-xl flex flex-col gap-2">
+              <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                <div class="flex items-center gap-2 flex-wrap min-w-0"><h3 class="text-headline-md break-words">${esc(r.nombre)}</h3>${insignia(txt, clase, ic)}</div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="text-body-sm text-on-surface-variant num">Detección: ${fecha(r.fecha_diagnostico)}</span>
+                  ${accionesRegistro('enfermedades', r.id, r.nombre)}
+                </div>
+              </div>
+              ${r.notas ? `<p class="text-body-md whitespace-pre-line">${esc(r.notas)}</p>` : ''}
+            </article>`;
+          })
+          .join('')}</div>`
+      : vacio('No hay enfermedades registradas.');
+    return seccion('enfermedades', 'stethoscope', 'Enfermedades registradas', 'Diagnósticos y su seguimiento', botonAgregar('enfermedades', 'Agregar diagnóstico'), cuerpo);
+  }
+
+  function estadoAviso(md) {
+    if (!md.proxima_fecha) return `${icono('remove', 'text-outline', 16)}<span>Sin próxima fecha</span>`;
+    if (md.notificado) return `${icono('mark_email_read', 'text-primary', 16)}<span>Aviso enviado</span>`;
+    // Según la configuración de avisos del usuario; si están apagados, se dice.
+    const av = Estado.avisos;
+    if (av && !av.activo) return `${icono('notifications_off', 'text-outline', 16)}<span>Avisos apagados</span>`;
+    const dias = av ? av.dias : 1;
+    const cuando = dias === 0 ? 'el mismo día' : dias === 1 ? '1 día antes' : `${dias} días antes`;
+    return `${icono('schedule_send', 'text-tertiary', 16)}<span>Se avisa ${cuando}${av ? `, ${esc(av.hora)} hs` : ''}</span>`;
+  }
+
+  function tarjetaMedicacion(md) {
+    const frec = Fechas.describirFrecuencia(md.frecuencia_valor, md.frecuencia_unidad);
+    return `<article class="panel-suave p-4 rounded-xl flex flex-col gap-3">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-lg bg-primary/10 text-primary grid place-items-center shrink-0">${icono(ICONO_TIPO[md.tipo] || 'medication', '', 22)}</div>
+          <div class="min-w-0"><h3 class="text-headline-md break-words">${esc(md.nombre)}</h3>
+          <p class="text-body-sm text-on-surface-variant">${tipoLegible(md.tipo)}</p></div>
+        </div>
+        <div class="flex items-center gap-2 no-imprimir">
+          ${deBaja() ? '' : `<button type="button" class="btn btn-primario btn-sm" data-aplicar="${md.id}">${icono('check')}Registrar dosis</button>`}
+          ${accionesRegistro('medicaciones', md.id, md.nombre)}
+        </div>
+      </div>
+      <dl class="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 rounded-lg bg-surface-container-lowest">
+        <div><dt class="etiqueta">Dosis / frecuencia</dt><dd class="text-label-md mt-1">${esc(md.dosis) || '—'}${frec ? `<span class="block text-body-sm text-on-surface-variant">${frec}</span>` : ''}</dd></div>
+        <div><dt class="etiqueta">Última aplicación</dt><dd class="text-label-md mt-1 num">${fecha(md.fecha_aplicacion)}</dd></div>
+        <div><dt class="etiqueta">Próxima dosis</dt><dd class="mt-1 flex flex-col items-start gap-1">${md.proxima_fecha ? `<span class="text-label-md num">${fecha(md.proxima_fecha)}</span>` : ''}${insigniaDosis(md.proxima_fecha)}</dd></div>
+        <div><dt class="etiqueta">Aviso por correo</dt><dd class="mt-1 text-body-sm flex items-start gap-1.5">${estadoAviso(md)}</dd></div>
+      </dl>
+      ${md.notas ? `<p class="text-body-sm text-on-surface-variant whitespace-pre-line">${esc(md.notas)}</p>` : ''}
+    </article>`;
+  }
+
+  function secMedicaciones() {
+    const lista = noVacunas();
+    const cuerpo = lista.length
+      ? `<div class="flex flex-col gap-3">${lista.map(tarjetaMedicacion).join('')}</div>`
+      : vacio('No hay medicación registrada. Las vacunas están en el carnet de vacunación.');
+    return seccion('medicaciones', 'pill', 'Medicación', 'Antiparasitarios y tratamientos con su frecuencia', botonAgregar('medicaciones', 'Agregar medicación', 'post_add'), cuerpo);
+  }
+
+  function secCarnet() {
+    const m = F.mascota;
+    const lista = vacunas();
+    const aplicadas = F.aplicaciones.filter((a) => a.tipo === 'vacuna');
+
+    const tabla = lista.length
+      ? `<div class="overflow-x-auto rounded-lg border border-borde"><table class="tabla tabla-movil">
+          <thead><tr><th>Vacuna</th><th>Última aplicación</th><th>Próximo vencimiento</th><th class="hidden xl:table-cell">Recordatorio</th><th class="der no-imprimir"><span class="sr-only">Acciones</span></th></tr></thead>
+          <tbody>${lista
+            .map((v) => {
+              const frec = Fechas.describirFrecuencia(v.frecuencia_valor, v.frecuencia_unidad);
+              return `<tr>
+                <td data-etiqueta="Vacuna"><span class="flex items-center gap-2">${icono(estadoDosis(v.proxima_fecha).dias < 0 ? 'event_busy' : 'verified', 'text-primary', 18)}
+                  <span><span class="block font-medium">${esc(v.nombre)}</span><span class="block text-body-sm text-on-surface-variant">${[esc(v.dosis), frec].filter(Boolean).join(' · ') || 'Sin frecuencia cargada'}</span></span></span></td>
+                <td data-etiqueta="Última aplicación" class="num">${fecha(v.fecha_aplicacion)}</td>
+                <td data-etiqueta="Vencimiento"><span class="flex flex-col items-end sm:items-start gap-1">${v.proxima_fecha ? `<span class="num font-medium">${fecha(v.proxima_fecha)}</span>` : ''}${insigniaDosis(v.proxima_fecha)}</span></td>
+                <td data-etiqueta="Recordatorio" class="hidden xl:table-cell text-body-sm"><span class="flex items-start gap-1.5">${estadoAviso(v)}</span></td>
+                <td class="der acciones no-imprimir"><div class="flex justify-end items-center gap-1">
+                  ${deBaja() ? '' : `<button type="button" class="btn btn-secundario btn-sm" data-aplicar="${v.id}" title="Registrar dosis aplicada">${icono('check')}<span class="sm:hidden lg:inline">Registrar</span></button>`}
+                  ${accionesRegistro('medicaciones', v.id, v.nombre)}</div></td>
+              </tr>`;
+            })
+            .join('')}</tbody></table></div>`
+      : vacio('Todavía no hay vacunas registradas.');
+
+    const historial = aplicadas.length
+      ? `<div><p class="etiqueta mb-2">Dosis aplicadas</p>
+          <ul class="grid grid-cols-1 sm:grid-cols-2 gap-x-6">${aplicadas
+            .map((a) => `<li class="flex items-center justify-between gap-3 py-1.5 border-b border-borde text-body-sm"><span>${esc(a.nombre)}</span><span class="num text-on-surface-variant">${fecha(a.fecha)}</span></li>`)
+            .join('')}</ul></div>`
+      : '';
+
+    const escaneados = `<div class="no-imprimir">
+        <div class="flex items-center justify-between gap-2 mb-2 flex-wrap">
+          <p class="etiqueta">Carnet escaneado o fotografiado</p>
+          <label class="btn btn-secundario btn-sm cursor-pointer focus-within:ring-2 focus-within:ring-primary">${icono('upload_file')}Subir carnet
+            <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" class="sr-only" data-subir-carnet aria-label="Subir carnet de vacunación (imagen o PDF)">
+          </label>
+        </div>
+        ${
+          F.carnets.length
+            ? `<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">${F.carnets
+                .map(
+                  (c) => `<figure class="relative rounded-xl border border-borde overflow-hidden bg-surface-container-low">
+                  <a href="${esc(c.url)}" target="_blank" rel="noopener" class="block foco" title="Abrir ${esc(c.nombre_original || 'carnet')}">
+                    ${
+                      c.mime === 'application/pdf'
+                        ? `<div class="h-32 grid place-items-center text-on-surface-variant">${icono('picture_as_pdf', '', 40)}</div>`
+                        : `<img src="${esc(c.url)}" alt="Carnet: ${esc(c.nombre_original || 'imagen')}" loading="lazy" class="w-full h-32 object-cover">`
+                    }
+                  </a>
+                  <figcaption class="flex items-center justify-between gap-1 px-2.5 py-1.5 text-body-sm">
+                    <span class="truncate" title="${esc(c.nombre_original)}">${esc(c.nombre_original || 'Carnet')}</span>
+                    <button type="button" class="btn btn-fantasma btn-sm btn-icono shrink-0" data-borrar-carnet="${c.id}" aria-label="Quitar ${esc(c.nombre_original || 'carnet')}">${icono('delete')}</button>
+                  </figcaption>
+                </figure>`
+                )
+                .join('')}</div>`
+            : '<p class="text-body-sm text-on-surface-variant">Subí una foto o un PDF del carnet en papel (JPG, PNG, WEBP o PDF).</p>'
+        }
+      </div>`;
+
+    const encabezadoImpresion = `<div class="solo-imprimir mb-4">
+        <p style="font-size:20px;font-weight:600">Carnet de vacunación de ${esc(m.nombre)}</p>
+        <p>${esc(m.tipo_animal)}${m.fecha_nacimiento ? ` · Nacimiento: ${fecha(m.fecha_nacimiento)}` : ''} · Impreso el ${fecha(Fechas.hoyISO())}</p>
+      </div>`;
+
+    return seccion(
+      'carnet',
+      'vaccines',
+      'Carnet de vacunación',
+      'Vacunas aplicadas, próximos vencimientos y el carnet escaneado',
+      `${botonAgregar('vacuna', 'Agregar vacuna', 'add_task')}<button type="button" class="btn btn-secundario btn-sm" data-imprimir-carnet>${icono('print')}Imprimir carnet</button>`,
+      `${encabezadoImpresion}<div class="flex flex-col gap-5">${tabla}${historial}${escaneados}</div>`
+    );
+  }
+
+  function secIntervenciones() {
+    const cuerpo = F.intervenciones.length
+      ? `<div class="flex flex-col gap-3">${F.intervenciones
+          .map(
+            (r) => `<article class="panel-suave p-4 rounded-xl flex flex-col gap-2">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">${icono(ICONO_TIPO[r.tipo] || 'medical_services', 'text-tertiary', 20)}<h3 class="text-headline-md break-words">${esc(r.nombre)}</h3></div>
+                <div class="flex items-center gap-2 shrink-0">${insignia(`${tipoLegible(r.tipo)} · ${r.fecha ? fecha(r.fecha) : 'sin fecha'}`, 'neutra')}${accionesRegistro('intervenciones', r.id, r.nombre)}</div>
+              </div>
+              ${r.notas ? `<p class="text-body-md whitespace-pre-line">${esc(r.notas)}</p>` : ''}
+            </article>`
+          )
+          .join('')}</div>`
+      : vacio('No hay intervenciones registradas.');
+    return seccion('intervenciones', 'medical_services', 'Intervenciones quirúrgicas', 'Castración, cirugías y otros procedimientos', botonAgregar('intervenciones', 'Agregar intervención'), cuerpo);
+  }
+
+  function secPeso() {
+    const p = F.pesos;
+    let resumen = '';
+    if (p.length) {
+      const ultimo = p[p.length - 1];
+      const delta = p.length > 1 ? ultimo.peso_kg - p[0].peso_kg : null;
+      const ic = delta == null || Math.abs(delta) < 0.005 ? 'trending_flat' : delta > 0 ? 'trending_up' : 'trending_down';
+      resumen = `<div class="flex items-center justify-between gap-3 p-3 rounded-lg panel-suave">
+        <div><span class="etiqueta block">Peso actual</span>
+          <span class="text-headline-lg text-primary num">${numero(ultimo.peso_kg)} <span class="text-label-md text-on-surface-variant font-normal">kg</span></span></div>
+        ${
+          delta != null
+            ? `<div class="text-right"><span class="etiqueta block">Desde ${fecha(p[0].fecha)}</span>
+                <span class="text-label-md flex items-center justify-end gap-1">${icono(ic, '', 16)}${delta > 0 ? '+' : ''}${numero(delta)} kg</span></div>`
+            : ''
+        }
+      </div>`;
+    }
+    const lista = p.length
+      ? `<ul class="flex flex-col divide-y divide-borde text-body-sm">${[...p]
+          .reverse()
+          .slice(0, 6)
+          .map(
+            (r) => `<li class="py-1.5 flex items-center justify-between gap-2">
+              <span class="num text-on-surface-variant">${fecha(r.fecha)}</span>
+              <span class="num font-medium">${kg(r.peso_kg)}</span>
+              <button type="button" class="btn btn-fantasma btn-sm btn-icono no-imprimir" data-borrar-reg="pesos:${r.id}" aria-label="Eliminar el peso del ${fecha(r.fecha)}">${icono('delete')}</button>
+            </li>`
+          )
+          .join('')}</ul>`
+      : '';
+    return seccion(
+      'peso',
+      'monitor_weight',
+      'Evolución de peso',
+      p.length ? plural(p.length, 'registro', 'registros') : '',
+      botonAgregar('pesos', 'Registrar peso', 'add'),
+      p.length ? `<div class="flex flex-col gap-4">${resumen}<div id="g-peso"></div>${lista}</div>` : vacio('Todavía no hay pesos registrados.')
+    );
+  }
+
+  function dibujarPeso() {
+    const cont = document.getElementById('g-peso');
+    if (!cont || F.pesos.length < 2) return;
+    Graficos.dibujar(cont, {
+      tipo: 'line',
+      titulo: `Evolución de peso de ${F.mascota.nombre}`,
+      unidad: 'kg',
+      labels: F.pesos.map((p) => fecha(p.fecha)),
+      datos: F.pesos.map((p) => p.peso_kg),
+    });
+  }
+
+  function secHitos() {
+    const lista = F.medicaciones
+      .filter((md) => md.proxima_fecha)
+      .sort((a, b) => a.proxima_fecha.localeCompare(b.proxima_fecha))
+      .slice(0, 6);
+    const cuerpo = lista.length
+      ? `<ul class="flex flex-col gap-2">${lista
+          .map((md) => {
+            const e = estadoDosis(md.proxima_fecha);
+            return `<li class="p-2.5 rounded-lg panel-suave flex items-start gap-2.5">
+              ${icono(ICONO_TIPO[md.tipo] || 'medication', 'text-primary mt-0.5', 18)}
+              <div class="min-w-0 flex-1"><p class="text-label-md break-words">${esc(md.nombre)}</p>
+              <p class="text-body-sm text-on-surface-variant num">${fecha(md.proxima_fecha)} · ${relativo(e.dias)}</p></div>
+              ${insignia(e.texto, e.clase, e.icono)}
+            </li>`;
+          })
+          .join('')}</ul>`
+      : vacio('Sin dosis programadas.');
+    return `<section class="tarjeta p-4 flex flex-col gap-3" id="seccion-hitos" data-sec="hitos">
+      <div class="flex items-center justify-between"><h2 class="text-headline-md">Próximos hitos</h2>${icono('notifications_active', 'text-primary')}</div>
+      ${cuerpo}
+    </section>`;
+  }
+
+  function secDosis() {
+    const lista = F.aplicaciones.slice(0, 8);
+    const cuerpo = lista.length
+      ? `<ul class="flex flex-col divide-y divide-borde text-body-sm">${lista
+          .map(
+            (a) => `<li class="py-2 flex items-start gap-2">${icono(ICONO_TIPO[a.tipo] || 'medication', 'text-on-surface-variant mt-px', 16)}
+              <span class="flex-1 min-w-0 break-words">${esc(a.nombre)}</span><span class="num text-on-surface-variant shrink-0">${fecha(a.fecha)}</span></li>`
+          )
+          .join('')}</ul>`
+      : vacio('Todavía no hay dosis aplicadas.');
+    return `<section class="tarjeta p-4 flex flex-col gap-3" id="seccion-dosis" data-sec="dosis">
+      <div class="flex items-center justify-between"><h2 class="text-headline-md">Últimas dosis aplicadas</h2>${icono('history', 'text-primary')}</div>
+      ${cuerpo}
+    </section>`;
+  }
+
+  // ------------------------------------------------------------ formularios
+  const OPC_UNIDAD = [['', 'Sin frecuencia'], ['dias', 'días'], ['semanas', 'semanas'], ['meses', 'meses'], ['anios', 'años']];
+
+  async function guardar(url, metodo, cuerpo, mensaje) {
+    await api(url, { metodo, cuerpo });
+    avisar(mensaje);
+    Estado.mascotas = null; // el buscador vuelve a pedir la lista
+    await cargar();
+  }
+
+  function formMascota() {
+    const m = F.mascota;
+    const campos = [
+      { nombre: 'nombre', etiqueta: 'Nombre', requerido: true, attrs: 'maxlength="120"' },
+      { nombre: 'tipo_animal', etiqueta: 'Tipo de animal', requerido: true, attrs: 'maxlength="60"' },
+      { nombre: 'fecha_nacimiento', etiqueta: 'Fecha de nacimiento', tipo: 'date', attrs: `max="${Fechas.hoyISO()}"` },
+      { nombre: 'peso_kg', etiqueta: 'Peso (kg)', tipo: 'number', attrs: 'min="0.01" max="999" step="0.01" inputmode="decimal"', ayuda: 'Si cambia, se agrega al historial de peso con la fecha de hoy.' },
+      { nombre: 'tipo_alimento', etiqueta: 'Alimento', ancho: 'completo', attrs: 'maxlength="160"' },
+      { nombre: 'notas', etiqueta: 'Observaciones', tipo: 'textarea', ancho: 'completo' },
+    ];
+    if (m.fecha_deceso) campos.push({ nombre: 'fecha_deceso', etiqueta: 'Fecha de deceso', tipo: 'date', attrs: `max="${Fechas.hoyISO()}"` });
+    formularioModal({
+      titulo: `Editar a ${m.nombre}`,
+      campos,
+      valores: m,
+      alEnviar: (d) => guardar(`/api/mascotas/${id}`, 'PUT', d, 'Datos actualizados.'),
+    });
+  }
+
+  function formMedicacion(reg, tipoInicial) {
+    const esVacuna = (reg ? reg.tipo : tipoInicial) === 'vacuna';
+    const r = reg || { tipo: tipoInicial || 'antiparasitario', fecha_aplicacion: Fechas.hoyISO(), frecuencia_unidad: esVacuna ? 'anios' : '' };
+    const calcular = (v) => Fechas.sumarFrecuencia(v.fecha_aplicacion, v.frecuencia_valor, v.frecuencia_unidad);
+    formularioModal({
+      titulo: reg ? `Editar ${reg.nombre}` : esVacuna ? 'Agregar vacuna' : 'Agregar medicación',
+      subtitulo: 'Con "cada cuánto" la próxima dosis se calcula sola y te avisamos por correo antes.',
+      campos: [
+        { nombre: 'tipo', etiqueta: 'Tipo', tipo: 'select', opciones: [['antiparasitario', 'Antiparasitario'], ['vacuna', 'Vacuna'], ['tratamiento', 'Tratamiento'], ['otro', 'Otro']] },
+        { nombre: 'nombre', etiqueta: esVacuna ? 'Vacuna' : 'Medicamento', requerido: true, placeholder: esVacuna ? 'Ej.: Antirrábica, Quíntuple' : 'Ej.: Bravecto, Pipeta', attrs: 'maxlength="160"' },
+        { nombre: 'dosis', etiqueta: 'Dosis', placeholder: 'Ej.: 1 comprimido', attrs: 'maxlength="120"' },
+        { nombre: 'fecha_aplicacion', etiqueta: 'Última aplicación', tipo: 'date', requerido: true, attrs: `max="${Fechas.hoyISO()}"` },
+        { nombre: 'frecuencia_valor', etiqueta: 'Cada cuánto (cantidad)', tipo: 'number', attrs: 'min="1" max="999" step="1" inputmode="numeric"' },
+        { nombre: 'frecuencia_unidad', etiqueta: 'Unidad', tipo: 'select', opciones: OPC_UNIDAD },
+        { nombre: 'proxima_fecha', etiqueta: 'Próxima dosis', tipo: 'date', ancho: 'completo', ayuda: 'Se completa sola con la frecuencia. Podés cambiarla a mano.' },
+        { nombre: 'notas', etiqueta: 'Notas', tipo: 'textarea', ancho: 'completo' },
+      ],
+      valores: r,
+      alMontar(form) {
+        const e = form.elements;
+        // Si la próxima fecha coincide con la calculada, se sigue recalculando; si la tocaste, se respeta.
+        let manual = Boolean(r.proxima_fecha && r.proxima_fecha !== calcular(r));
+        const recalcular = () => {
+          if (manual) return;
+          e.proxima_fecha.value = calcular({
+            fecha_aplicacion: e.fecha_aplicacion.value,
+            frecuencia_valor: e.frecuencia_valor.value,
+            frecuencia_unidad: e.frecuencia_unidad.value,
+          }) || '';
+        };
+        ['fecha_aplicacion', 'frecuencia_valor', 'frecuencia_unidad'].forEach((n) => {
+          e[n].addEventListener('input', recalcular);
+          e[n].addEventListener('change', recalcular);
+        });
+        e.proxima_fecha.addEventListener('input', () => (manual = Boolean(e.proxima_fecha.value)));
+        recalcular();
+      },
+      alEnviar(d) {
+        if (!d.frecuencia_valor) d.frecuencia_unidad = '';
+        if (d.frecuencia_valor && !d.frecuencia_unidad) throw new Error('Elegí la unidad de "cada cuánto" (días, semanas, meses o años).');
+        return reg
+          ? guardar(`/api/medicaciones/${reg.id}`, 'PUT', d, 'Medicación actualizada.')
+          : guardar(`/api/mascotas/${id}/medicaciones`, 'POST', d, d.tipo === 'vacuna' ? 'Vacuna agregada al carnet.' : 'Medicación agregada.');
+      },
+    });
+  }
+
+  function formEnfermedad(reg) {
+    formularioModal({
+      titulo: reg ? `Editar ${reg.nombre}` : 'Agregar diagnóstico',
+      campos: [
+        { nombre: 'nombre', etiqueta: 'Enfermedad', requerido: true, ancho: 'completo', placeholder: 'Ej.: Otitis, Dermatitis', attrs: 'maxlength="160"' },
+        { nombre: 'fecha_diagnostico', etiqueta: 'Fecha de diagnóstico', tipo: 'date', attrs: `max="${Fechas.hoyISO()}"` },
+        { nombre: 'estado', etiqueta: 'Estado', tipo: 'select', opciones: [['activa', 'Activa'], ['cronica', 'Crónica'], ['tratada', 'Tratada']] },
+        { nombre: 'notas', etiqueta: 'Notas', tipo: 'textarea', ancho: 'completo', placeholder: 'Síntomas, tratamiento, indicaciones...' },
+      ],
+      valores: reg || { estado: 'activa', fecha_diagnostico: Fechas.hoyISO() },
+      alEnviar: (d) =>
+        reg
+          ? guardar(`/api/enfermedades/${reg.id}`, 'PUT', d, 'Diagnóstico actualizado.')
+          : guardar(`/api/mascotas/${id}/enfermedades`, 'POST', d, 'Diagnóstico agregado.'),
+    });
+  }
+
+  function formIntervencion(reg) {
+    formularioModal({
+      titulo: reg ? `Editar ${reg.nombre}` : 'Agregar intervención',
+      campos: [
+        { nombre: 'tipo', etiqueta: 'Tipo', tipo: 'select', opciones: [['castracion', 'Castración'], ['cirugia', 'Cirugía'], ['otro', 'Otra']] },
+        { nombre: 'nombre', etiqueta: 'Intervención', requerido: true, placeholder: 'Ej.: Castración, extracción dental', attrs: 'maxlength="160"' },
+        { nombre: 'fecha', etiqueta: 'Fecha', tipo: 'date', attrs: `max="${Fechas.hoyISO()}"`, ayuda: 'Si no la sabés, dejala vacía.' },
+        { nombre: 'notas', etiqueta: 'Notas', tipo: 'textarea', ancho: 'completo', placeholder: 'Evolución, indicaciones, complicaciones...' },
+      ],
+      valores: reg || { tipo: 'castracion', nombre: 'Castración' },
+      alMontar(form) {
+        // Sugerir el nombre según el tipo, sin pisar lo que se escribió
+        const e = form.elements;
+        e.tipo.addEventListener('change', () => {
+          if (!e.nombre.value || e.nombre.value === 'Castración') e.nombre.value = e.tipo.value === 'castracion' ? 'Castración' : '';
+        });
+      },
+      alEnviar: (d) =>
+        reg
+          ? guardar(`/api/intervenciones/${reg.id}`, 'PUT', d, 'Intervención actualizada.')
+          : guardar(`/api/mascotas/${id}/intervenciones`, 'POST', d, 'Intervención agregada.'),
+    });
+  }
+
+  function formPeso() {
+    formularioModal({
+      titulo: 'Registrar peso',
+      campos: [
+        { nombre: 'peso_kg', etiqueta: 'Peso (kg)', tipo: 'number', requerido: true, attrs: 'min="0.01" max="999" step="0.01" inputmode="decimal"' },
+        { nombre: 'fecha', etiqueta: 'Fecha', tipo: 'date', requerido: true, attrs: `max="${Fechas.hoyISO()}"` },
+      ],
+      valores: { fecha: Fechas.hoyISO() },
+      alEnviar: (d) => guardar(`/api/mascotas/${id}/pesos`, 'POST', d, 'Peso registrado.'),
+    });
+  }
+
+  function abrirFormulario(tipo, reg) {
+    if (tipo === 'medicaciones') return formMedicacion(reg);
+    if (tipo === 'vacuna') return formMedicacion(null, 'vacuna');
+    if (tipo === 'enfermedades') return formEnfermedad(reg);
+    if (tipo === 'intervenciones') return formIntervencion(reg);
+    if (tipo === 'pesos') return formPeso();
+    return null;
+  }
+
+  // ------------------------------------------------------------ acciones
+  const NOMBRE_TABLA = { medicaciones: 'esta medicación', enfermedades: 'este diagnóstico', intervenciones: 'esta intervención', pesos: 'este registro de peso' };
+
+  async function borrarRegistro(tabla, rid) {
+    const ok = await confirmar({
+      titulo: 'Eliminar registro',
+      texto: `¿Querés eliminar ${NOMBRE_TABLA[tabla]}? Deja de mostrarse, pero queda guardado en la base.`,
+      aceptar: 'Eliminar',
+      peligro: true,
+    });
+    if (!ok) return;
+    try {
+      await guardar(`/api/${tabla}/${rid}`, 'DELETE', undefined, 'Registro eliminado.');
+    } catch (e) {
+      avisar(e.message, 'error');
+    }
+  }
+
+  function menuNuevo(boton) {
+    abrirMenu(boton, [
+      { texto: 'Medicación o antiparasitario', icono: 'medication', accion: () => formMedicacion(null) },
+      { texto: 'Vacuna', icono: 'vaccines', accion: () => formMedicacion(null, 'vacuna') },
+      { texto: 'Enfermedad', icono: 'stethoscope', accion: () => formEnfermedad(null) },
+      { texto: 'Intervención', icono: 'surgical', accion: () => formIntervencion(null) },
+      { texto: 'Peso', icono: 'monitor_weight', accion: formPeso },
+    ]);
+  }
+
+  function menuMas(boton) {
+    const m = F.mascota;
+    const opciones = [];
+    if (m.foto_url) {
+      opciones.push({
+        texto: 'Quitar foto',
+        icono: 'hide_image',
+        accion: async () => {
+          if (!(await confirmar({ titulo: 'Quitar foto', texto: `¿Querés quitar la foto de ${esc(m.nombre)}?`, aceptar: 'Quitar' }))) return;
+          try {
+            await guardar(`/api/mascotas/${id}/foto`, 'DELETE', undefined, 'Foto quitada.');
+          } catch (e) {
+            avisar(e.message, 'error');
+          }
+        },
+      });
+      opciones.push('-');
+    }
+    if (deBaja()) {
+      opciones.push({
+        texto: 'Reactivar',
+        icono: 'unarchive',
+        accion: async () => {
+          try {
+            await guardar(`/api/mascotas/${id}/reactivar`, 'POST', undefined, `${m.nombre} está activa de nuevo.`);
+          } catch (e) {
+            avisar(e.message, 'error');
+          }
+        },
+      });
+    } else {
+      opciones.push({ texto: 'Registrar deceso', icono: 'local_florist', accion: formDeceso });
+      opciones.push({
+        texto: 'Dar de baja',
+        icono: 'archive',
+        peligro: true,
+        accion: async () => {
+          const ok = await confirmar({
+            titulo: `Dar de baja a ${esc(m.nombre)}`,
+            texto: 'Deja de aparecer en el dashboard y no se mandan más avisos. Todo su historial se conserva y la podés reactivar cuando quieras.',
+            aceptar: 'Dar de baja',
+            peligro: true,
+          });
+          if (!ok) return;
+          try {
+            await guardar(`/api/mascotas/${id}`, 'DELETE', undefined, `${m.nombre} quedó dada de baja.`);
+          } catch (e) {
+            avisar(e.message, 'error');
+          }
+        },
+      });
+    }
+    abrirMenu(boton, opciones);
+  }
+
+  function formDeceso() {
+    formularioModal({
+      titulo: `Registrar el deceso de ${F.mascota.nombre}`,
+      subtitulo: 'Lo sentimos mucho. La ficha queda guardada con todo su historial y no se mandan más avisos.',
+      campos: [{ nombre: 'fecha_deceso', etiqueta: 'Fecha', tipo: 'date', requerido: true, ancho: 'completo', attrs: `max="${Fechas.hoyISO()}"` }],
+      valores: { fecha_deceso: Fechas.hoyISO() },
+      enviar: 'Registrar',
+      alEnviar: (d) => guardar(`/api/mascotas/${id}`, 'PUT', d, 'Deceso registrado.'),
+    });
+  }
+
+  async function subirArchivo(input, url, mensaje) {
+    const archivo = input.files[0];
+    input.value = '';
+    if (!archivo) return;
+    avisar('Subiendo archivo...', 'info');
+    try {
+      await api(url, { metodo: 'POST', archivo });
+      avisar(mensaje);
+      Estado.mascotas = null;
+      await cargar();
+    } catch (e) {
+      avisar(e.message, 'error');
+    }
+  }
+
+  function imprimirCarnet() {
+    const raiz = document.documentElement;
+    raiz.classList.add('imprimir-carnet');
+    const limpiar = () => {
+      raiz.classList.remove('imprimir-carnet');
+      window.removeEventListener('afterprint', limpiar);
+    };
+    window.addEventListener('afterprint', limpiar);
+    window.print();
+  }
+
+  function buscarRegistro(tabla, rid) {
+    return (F[tabla] || []).find((r) => String(r.id) === String(rid));
+  }
+
+  // Delegación: la página se repinta entera, así que los eventos se escuchan una sola vez acá.
+  contenido.addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (!b || !contenido.contains(b) || !F) return;
+    const d = b.dataset;
+    if (d.pestana) {
+      pestana = d.pestana;
+      history.replaceState(null, '', `${location.pathname}${location.search}${pestana === 'todo' ? '' : `#${pestana}`}`);
+      pintar();
+      contenido.querySelector(`[data-pestana="${pestana}"]`).focus();
+    } else if ('imprimir' in d) window.print();
+    else if ('imprimirCarnet' in d) imprimirCarnet();
+    else if ('editar' in d) formMascota();
+    else if ('nuevo' in d) menuNuevo(b);
+    else if ('mas' in d) menuMas(b);
+    else if (d.agregar) abrirFormulario(d.agregar);
+    else if (d.aplicar) {
+      const med = buscarRegistro('medicaciones', d.aplicar);
+      if (med && (await registrarDosis({ ...med, mascota: F.mascota.nombre }))) await cargar();
+    } else if (d.editarReg) {
+      const [tabla, rid] = d.editarReg.split(':');
+      abrirFormulario(tabla, buscarRegistro(tabla, rid));
+    } else if (d.borrarReg) {
+      const [tabla, rid] = d.borrarReg.split(':');
+      borrarRegistro(tabla, rid);
+    } else if (d.borrarCarnet) {
+      const ok = await confirmar({
+        titulo: 'Quitar carnet',
+        texto: 'El archivo deja de mostrarse en la ficha (queda guardado en el servidor).',
+        aceptar: 'Quitar',
+        peligro: true,
+      });
+      if (ok) {
+        try {
+          await guardar(`/api/carnets/${d.borrarCarnet}`, 'DELETE', undefined, 'Carnet quitado.');
+        } catch (err) {
+          avisar(err.message, 'error');
+        }
+      }
+    }
+  });
+
+  // Si el usuario cambia su configuración de avisos, la ficha muestra la nueva.
+  window.addEventListener('avisos-cambiados', () => {
+    if (F) pintar();
+  });
+
+  // Un enlace a #carnet (u otra pestaña) con la ficha ya abierta cambia de pestaña sin recargar.
+  window.addEventListener('hashchange', () => {
+    const h = location.hash.slice(1);
+    const nueva = SECCIONES[h] !== undefined ? h : 'todo';
+    if (F && nueva !== pestana) {
+      pestana = nueva;
+      pintar();
+    }
+  });
+
+  contenido.addEventListener('change', (e) => {
+    if (e.target.matches('[data-subir-foto]')) subirArchivo(e.target, `/api/mascotas/${id}/foto`, 'Foto actualizada.');
+    if (e.target.matches('[data-subir-carnet]')) subirArchivo(e.target, `/api/mascotas/${id}/carnets`, 'Carnet subido.');
+  });
+
+  // ------------------------------------------------------------ arranque
+  (async () => {
+    if (!id) {
+      location.replace('/app.html#mascotas');
+      return;
+    }
+    const usuario = await UI.iniciarPagina('historial');
+    if (!usuario) return;
+    contenido.innerHTML = cargando('Cargando la ficha...');
+    await cargar();
+  })();
+})();
