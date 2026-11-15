@@ -1,5 +1,25 @@
 # Cambios
 
+## 1.2.1 (15/11/2026)
+
+### Seguridad
+
+- **Siempre por https.** Quien entra por `http://` pasa a `https://`, la cookie de sesión sale
+  marcada como Secure (nunca viaja sin cifrar) y el navegador recuerda ir por https (HSTS).
+- **Nadie puede meter la app dentro de otra página** (iframe) para hacerte tocar botones sin
+  querer, y van las cabeceras `nosniff`, `Referrer-Policy` y `Permissions-Policy`.
+- **Ingreso con Google con `state`**: nadie puede hacerte entrar a su cuenta con un link armado.
+- **Pedidos de otros sitios rechazados**: crear, editar o borrar sólo se acepta desde la misma app
+  (antes, otro subdominio de miiaia.com contaba como "el mismo sitio").
+- **Scripts externos verificados**: Tailwind se sirve desde la app (copia exacta de la 3.4.17) y
+  Chart.js lleva su hash de integridad: si alguien los cambiara, el navegador no los ejecuta.
+- El título de un link compartido ya no se desarma con nombres que tienen `$`.
+
+### Para el deploy
+
+- Sin dependencias nuevas, sin cambios en la base y sin variables de entorno nuevas.
+- Al subirlo se cierran las sesiones (como en cada deploy).
+
 ## 1.2.0 (15/11/2026)
 
 ### Novedades

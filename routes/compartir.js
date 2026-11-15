@@ -48,9 +48,11 @@ publico.get('/c/:token', async (req, res, next) => {
     const c = await linkActivo(req.params.token).catch(() => null); // con la base caída, título genérico
     if (c) {
       const titulo = escHtml(`${tituloCompartido(c.alcance, c.nombre)} · Mi Fauna`);
+      // Reemplazo con función: con un texto, un "$'" o "$&" en el nombre de la mascota se
+      // interpretaría como patrón de replace y desarmaría la página.
       html = html
-        .replace(/<title>[^<]*<\/title>/, `<title>${titulo}</title>`)
-        .replace(/(<meta property="og:title" content=")[^"]*/, `$1${titulo}`);
+        .replace(/<title>[^<]*<\/title>/, () => `<title>${titulo}</title>`)
+        .replace(/(<meta property="og:title" content=")[^"]*/, (_, antes) => antes + titulo);
     }
     res.set(PRIVADO).type('html').send(html);
   } catch (e) {

@@ -15,6 +15,14 @@ app.disable('x-powered-by');
 // X-Forwarded-* (protocolo e IP real). En local, sin proxy, no cambia nada.
 app.set('trust proxy', 1);
 
+// 0) Seguridad, antes que todo (lib/seguridad.js): http -> https detrás de Cloudflare (y cookie
+//    Secure + HSTS), cabeceras contra iframes ajenos y sniffing, y POST/PUT/DELETE sólo desde
+//    el mismo origen.
+const seguridad = require('./lib/seguridad');
+app.use(seguridad.forzarHttps(config.baseUrl));
+app.use(seguridad.cabeceras);
+app.use(seguridad.mismoOrigen);
+
 // 1) Archivos estáticos ANTES de la sesión: el login, el CSS y el JS cargan
 //    aunque MySQL esté caído (la sesión consulta la base en cada pedido).
 //    Las páginas HTML pasan antes por lib/paginas.js, que versiona sus JS y CSS (?v=...).
@@ -37,7 +45,9 @@ app.use(
     secret: config.session.secret,
     resave: false,
     saveUninitialized: false,
-    cookie: { httpOnly: true, sameSite: 'lax', maxAge: 1000 * 60 * 60 * 24 * 7 },
+    // secure 'auto': Secure cuando el pedido es https (en producción lo decide forzarHttps a
+    // partir de CF-Visitor). En local, por http, sale sin Secure y el login sigue andando.
+    cookie: { httpOnly: true, sameSite: 'lax', secure: 'auto', maxAge: 1000 * 60 * 60 * 24 * 7 },
   })
 );
 app.use(passport.initialize());
