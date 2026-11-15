@@ -4,11 +4,13 @@ const config = require('../config');
 const { enviar } = require('./mailer');
 const { explicarError } = require('../db/errores');
 const { describirFrecuencia } = require('./fechas');
-const { ahoraEn, preferencias, debeAvisar } = require('./avisos');
+const { ahoraEn, preferencias, debeAvisar, tocaDosisPorHora } = require('./avisos');
 
 // Avisos por correo. Cada usuario elige correo, hora y anticipación (services/avisos.js).
 // Cada minuto se revisa a quién le llegó su hora hoy (en TZ_CRON) y se le manda UN correo con
 // todas sus dosis por vencer, que quedan marcadas como avisadas.
+// La medicación cada N horas va aparte: un correo cuando llega la hora de cada dosis (contada
+// desde la última aplicación), a la dirección del usuario, y no entra en el resumen diario.
 //
 // Sin cuenta de envío (MAIL_HOST + MAIL_USER) no se manda ni se marca nada: las dosis quedan
 // pendientes y salen solas cuando se configure el correo.
@@ -31,21 +33,48 @@ async function cargarUsuario(id) {
 }
 
 // Dosis del usuario con próxima fecha entre hoy y hoy + días (fecha local, no la del server MySQL).
+// Sin las de cada N horas, que se avisan a su hora (horariasPendientes).
 async function pendientesDe(usuarioId, hoy, dias) {
   const [rows] = await pool.query(
-    `SELECT md.id, md.nombre, md.tipo, md.proxima_fecha, md.dosis,
+    `SELECT md.id, md.nombre, md.tipo, md.proxima_fecha, md.proxima_hora, md.dosis,
             md.frecuencia_valor, md.frecuencia_unidad, m.id AS mascota_id, m.nombre AS mascota
      FROM medicaciones md
      JOIN mascotas m ON m.id = md.mascota_id
      WHERE m.usuario_id = ? AND md.activo = 1 AND md.notificado = 0
        AND m.activo = 1 AND m.fecha_deceso IS NULL
        AND md.proxima_fecha IS NOT NULL
+       AND (md.frecuencia_unidad IS NULL OR md.frecuencia_unidad <> 'horas')
        AND md.proxima_fecha >= ?
        AND md.proxima_fecha <= DATE_ADD(?, INTERVAL ? DAY)
      ORDER BY md.proxima_fecha, m.nombre`,
     [usuarioId, hoy, hoy, dias]
   );
   return rows;
+}
+
+// Dosis cada N horas a las que ya les llegó la hora (de todos, o de un usuario), agrupadas por
+// usuario. La base trae las de ayer y hoy; la hora exacta la decide tocaDosisPorHora (pura).
+async function horariasPendientes(ahora, usuarioId = null) {
+  const [rows] = await pool.query(
+    `SELECT md.id, md.nombre, md.tipo, md.proxima_fecha, md.proxima_hora, md.dosis,
+            md.frecuencia_valor, md.frecuencia_unidad, m.id AS mascota_id, m.nombre AS mascota,
+            u.id AS usuario_id, u.email, u.nombre AS usuario, u.aviso_activo, u.aviso_email
+     FROM medicaciones md
+     JOIN mascotas m ON m.id = md.mascota_id
+     JOIN usuarios u ON u.id = m.usuario_id
+     WHERE md.activo = 1 AND md.notificado = 0 AND md.frecuencia_unidad = 'horas'
+       AND m.activo = 1 AND m.fecha_deceso IS NULL
+       AND u.estado = 'activo' AND u.aviso_activo = 1 ${usuarioId ? 'AND u.id = ?' : ''}
+       AND md.proxima_fecha BETWEEN DATE_SUB(?, INTERVAL 1 DAY) AND ?
+     ORDER BY md.proxima_fecha, md.proxima_hora, m.nombre`,
+    usuarioId ? [usuarioId, ahora.fecha, ahora.fecha] : [ahora.fecha, ahora.fecha]
+  );
+  const porUsuario = new Map();
+  for (const r of rows.filter((x) => tocaDosisPorHora(x, ahora))) {
+    if (!porUsuario.has(r.usuario_id)) porUsuario.set(r.usuario_id, { usuario: r, items: [] });
+    porUsuario.get(r.usuario_id).items.push(r);
+  }
+  return [...porUsuario.values()];
 }
 
 function esc(s) {
@@ -73,7 +102,7 @@ function tablaDosis(items) {
       return `<tr>
         <td style="${celda}"><a href="${config.baseUrl}/historial.html?id=${i.mascota_id}" style="color:#006b54;font-weight:600;text-decoration:none">${esc(i.mascota)}</a></td>
         <td style="${celda}">${esc(i.nombre)}<br><span style="color:#3e4944;font-size:12px">${esc(i.tipo)}${frec ? ` · ${frec}` : ''}</span></td>
-        <td style="${celda};white-space:nowrap">${fechaLatina(i.proxima_fecha)}</td>
+        <td style="${celda};white-space:nowrap">${fechaLatina(i.proxima_fecha)}${i.proxima_hora ? ` ${esc(i.proxima_hora)}` : ''}</td>
         <td style="${celda}">${esc(i.dosis) || '-'}</td>
       </tr>`;
     })
@@ -86,17 +115,23 @@ function tablaDosis(items) {
   </table>`;
 }
 
-function construirHtml(nombre, items, { prueba = false, pref = null } = {}) {
+function construirHtml(nombre, items, { prueba = false, pref = null, porHora = false } = {}) {
   let cuerpo;
   if (prueba) {
     cuerpo = `<h2 style="margin:6px 0 4px;color:#131e1c;font-size:20px">Así te van a llegar los avisos</h2>
       <p style="margin:0 0 18px;color:#3e4944;font-size:14px">Hola ${esc(nombre)}, este es un correo de prueba.
-      Tus avisos llegan a esta dirección a las <strong>${esc(pref.hora)} hs</strong>, ${anticipacion(pref.dias)} de cada dosis.</p>
+      Tus avisos llegan a esta dirección a las <strong>${esc(pref.hora)} hs</strong>, ${anticipacion(pref.dias)} de cada dosis.
+      La medicación que se da cada tantas horas avisa aparte, a la hora de cada dosis.</p>
       ${
         items.length
           ? `<p style="margin:0 0 12px;color:#3e4944;font-size:14px">Estas son las dosis que entran hoy en ese plazo:</p>${tablaDosis(items)}`
           : '<p style="margin:0;color:#3e4944;font-size:14px">Por ahora no tenés dosis dentro de ese plazo.</p>'
       }`;
+  } else if (porHora) {
+    cuerpo = `<h2 style="margin:6px 0 4px;color:#131e1c;font-size:20px">Es hora de la dosis</h2>
+      <p style="margin:0 0 18px;color:#3e4944;font-size:14px">Hola ${esc(nombre)}, ya es hora de ${items.length === 1 ? 'esta dosis' : 'estas dosis'}:</p>
+      ${tablaDosis(items)}
+      <p style="margin:20px 0 0;color:#6e7a74;font-size:12px">Cuando la apliques, registrala en la ficha con "Registrar dosis" y la hora: la próxima se cuenta desde ahí.</p>`;
   } else {
     cuerpo = `<h2 style="margin:6px 0 4px;color:#131e1c;font-size:20px">Recordatorio de medicación</h2>
       <p style="margin:0 0 18px;color:#3e4944;font-size:14px">Hola ${esc(nombre)}, estas dosis están por vencer:</p>
@@ -130,6 +165,20 @@ async function avisarA(u, hoy) {
   return { avisos: items.length, destino: pref.destino };
 }
 
+// Un correo por usuario con sus dosis cada N horas que ya llegaron a su hora; quedan avisadas.
+async function avisarHorarias(grupo) {
+  const pref = preferencias(grupo.usuario, porDefecto());
+  const { items } = grupo;
+  await enviar({
+    to: pref.destino,
+    subject: items.length === 1 ? `Es hora de la dosis: ${items[0].nombre} (${items[0].mascota})` : `Es hora de ${items.length} dosis`,
+    html: construirHtml(grupo.usuario.usuario || grupo.usuario.email, items, { porHora: true }),
+  });
+  const ids = items.map((i) => i.id);
+  await pool.query(`UPDATE medicaciones SET notificado = 1 WHERE id IN (${ids.map(() => '?').join(', ')})`, ids);
+  return { avisos: items.length, destino: pref.destino };
+}
+
 // Revisión periódica (cada minuto): a quién le llegó su hora hoy.
 async function revisar(momento = new Date()) {
   if (!config.mail.configurado) return { enviados: 0, sinCorreo: true };
@@ -155,6 +204,22 @@ async function revisar(momento = new Date()) {
       console.error(`[avisos] No se pudo avisar a ${pref.destino}: ${explicarError(e)}. Se reintenta en 15 minutos.`);
     }
   }
+
+  // Cada N horas: a la hora de cada dosis, sin esperar la hora del resumen diario.
+  for (const grupo of await horariasPendientes(ahora)) {
+    const uid = grupo.usuario.usuario_id;
+    const falla = fallas.get(uid);
+    if (falla && momento.getTime() - falla < REINTENTO_MS) continue;
+    try {
+      const r = await avisarHorarias(grupo);
+      fallas.delete(uid);
+      enviados += r.avisos;
+      console.log(`[avisos] ${r.avisos} dosis por hora avisadas a ${r.destino}`);
+    } catch (e) {
+      fallas.set(uid, momento.getTime());
+      console.error(`[avisos] No se pudo avisar a ${preferencias(grupo.usuario, porDefecto()).destino}: ${explicarError(e)}. Se reintenta en 15 minutos.`);
+    }
+  }
   return { enviados, ahora };
 }
 
@@ -163,13 +228,18 @@ async function procesar(usuarioId) {
   const u = await cargarUsuario(usuarioId);
   const pref = preferencias(u, porDefecto());
   if (!pref.activo) return { avisos: 0, apagados: true, destino: pref.destino };
+  const ahora = ahoraEn(config.notificaciones.tz);
+  const [horarias] = await horariasPendientes(ahora, u.id);
   if (!config.mail.configurado) {
     const items = await pendientesDe(u.id, hoyLocal(), pref.dias);
-    console.log(`[mail:simulado] Para: ${pref.destino} | ${items.length} dosis por vencer (sin cuenta de envío: no se marcan)`);
-    return { avisos: items.length, destinatarios: items.length ? 1 : 0, destino: pref.destino, simulado: true };
+    const total = items.length + (horarias ? horarias.items.length : 0);
+    console.log(`[mail:simulado] Para: ${pref.destino} | ${total} dosis por vencer (sin cuenta de envío: no se marcan)`);
+    return { avisos: total, destinatarios: total ? 1 : 0, destino: pref.destino, simulado: true };
   }
-  const r = await avisarA(u, hoyLocal());
-  return { avisos: r.avisos, destinatarios: r.avisos ? 1 : 0, destino: r.destino, simulado: false };
+  const r = await avisarA(u, ahora.fecha);
+  const rh = horarias ? await avisarHorarias(horarias) : { avisos: 0 };
+  const avisos = r.avisos + rh.avisos;
+  return { avisos, destinatarios: avisos ? 1 : 0, destino: r.destino, simulado: false };
 }
 
 // Correo de prueba al destino elegido: muestra cómo llegan los avisos. No marca nada.

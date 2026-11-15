@@ -39,7 +39,7 @@ const MASCOTAS = [
     tipo_alimento: 'Dieta renal de prescripción',
     pesos: [[-180, 29.5], [-120, 28.9], [-60, 28.4], [0, 28.0]],
     medicaciones: [
-      { tipo: 'tratamiento', nombre: 'Enalapril 10 mg', dosis: '1 comprimido', frecuencia: [1, 'dias'], aplicaciones: [-3, -2, -1] },
+      { tipo: 'tratamiento', nombre: 'Enalapril 10 mg', dosis: '1 comprimido', frecuencia: [1, 'dias'], aplicaciones: [-3, -2, -1], para: 'Insuficiencia renal' },
       { tipo: 'antiparasitario', nombre: 'Antiparasitario interno', dosis: '1 comprimido', frecuencia: [1, 'meses'], aplicaciones: [-95, -65, -35] },
     ],
     intervenciones: [],
@@ -83,19 +83,6 @@ async function seed() {
       await pool.query('INSERT INTO pesos (mascota_id, fecha, peso_kg) VALUES (?, ?, ?)', [mascotaId, rel(dias), kg]);
     }
 
-    for (const md of m.medicaciones) {
-      const ultima = rel(md.aplicaciones[md.aplicaciones.length - 1]);
-      const [valor, unidad] = md.frecuencia;
-      const [rm] = await pool.query(
-        `INSERT INTO medicaciones (mascota_id, tipo, nombre, fecha_aplicacion, proxima_fecha, dosis, frecuencia_valor, frecuencia_unidad)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [mascotaId, md.tipo, md.nombre, ultima, sumarFrecuencia(ultima, valor, unidad), md.dosis, valor, unidad]
-      );
-      for (const dias of md.aplicaciones) {
-        await pool.query('INSERT INTO dosis_aplicadas (medicacion_id, fecha) VALUES (?, ?)', [rm.insertId, rel(dias)]);
-      }
-    }
-
     for (const it of m.intervenciones) {
       await pool.query(
         'INSERT INTO intervenciones (mascota_id, tipo, nombre, fecha, notas) VALUES (?, ?, ?, ?, ?)',
@@ -103,11 +90,26 @@ async function seed() {
       );
     }
 
+    const enfermedadId = {}; // nombre => id, para asociarle su medicación (md.para)
     for (const e of m.enfermedades) {
-      await pool.query(
+      const [re] = await pool.query(
         'INSERT INTO enfermedades (mascota_id, nombre, fecha_diagnostico, estado, notas) VALUES (?, ?, ?, ?, ?)',
         [mascotaId, e.nombre, rel(e.fecha_diagnostico), e.estado, e.notas || null]
       );
+      enfermedadId[e.nombre] = re.insertId;
+    }
+
+    for (const md of m.medicaciones) {
+      const ultima = rel(md.aplicaciones[md.aplicaciones.length - 1]);
+      const [valor, unidad] = md.frecuencia;
+      const [rm] = await pool.query(
+        `INSERT INTO medicaciones (mascota_id, enfermedad_id, tipo, nombre, fecha_aplicacion, proxima_fecha, dosis, frecuencia_valor, frecuencia_unidad)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [mascotaId, enfermedadId[md.para] || null, md.tipo, md.nombre, ultima, sumarFrecuencia(ultima, valor, unidad), md.dosis, valor, unidad]
+      );
+      for (const dias of md.aplicaciones) {
+        await pool.query('INSERT INTO dosis_aplicadas (medicacion_id, fecha) VALUES (?, ?)', [rm.insertId, rel(dias)]);
+      }
     }
   }
   console.log(`Datos de ejemplo cargados para ${email} (${MASCOTAS.length} mascotas).`);

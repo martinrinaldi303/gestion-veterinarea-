@@ -68,7 +68,7 @@ async function medicaciones(ctx, { tipo, futuras, atrasadas } = {}) {
      JOIN mascotas m ON m.id = md.mascota_id
      WHERE m.usuario_id = ? AND m.activo = 1 AND m.fecha_deceso IS NULL AND md.activo = 1
        ${f.sql}${extra}
-     ORDER BY md.proxima_fecha IS NULL, md.proxima_fecha, m.nombre LIMIT 40`,
+     ORDER BY md.proxima_fecha IS NULL, md.proxima_fecha, md.proxima_hora, m.nombre LIMIT 40`,
     params
   );
   return rows.map((r) => ({
@@ -79,7 +79,9 @@ async function medicaciones(ctx, { tipo, futuras, atrasadas } = {}) {
 }
 
 function lineaDosis(ctx, r) {
-  const cuando = r.proxima_fecha ? `${fecha(r.proxima_fecha)} (${relativo(r.dias)})` : 'sin próxima fecha';
+  const cuando = r.proxima_fecha
+    ? `${fecha(r.proxima_fecha)}${r.proxima_hora ? ` a las ${r.proxima_hora}` : ''} (${relativo(r.dias)})`
+    : 'sin próxima fecha';
   return `- ${quien(ctx, r)}${r.nombre} [${TIPO_LEGIBLE[r.tipo] || r.tipo}]: ${cuando}${
     r.frecuencia ? `, ${r.frecuencia}` : ''
   }`;
@@ -317,7 +319,9 @@ const HANDLERS = {
   async enfermedades(ctx) {
     const f = filtro(ctx);
     const [filas] = await pool.query(
-      `SELECT e.nombre, e.estado, e.fecha_diagnostico, m.nombre AS mascota
+      `SELECT e.nombre, e.estado, e.fecha_diagnostico, m.nombre AS mascota,
+         (SELECT GROUP_CONCAT(md.nombre ORDER BY md.nombre SEPARATOR ', ') FROM medicaciones md
+           WHERE md.enfermedad_id = e.id AND md.mascota_id = e.mascota_id AND md.activo = 1) AS medicacion
        FROM enfermedades e JOIN mascotas m ON m.id = e.mascota_id
        WHERE m.usuario_id = ? AND m.activo = 1 AND e.activo = 1 ${f.sql}
        ORDER BY e.estado = 'tratada', e.fecha_diagnostico DESC`,
@@ -329,7 +333,7 @@ const HANDLERS = {
         (r) =>
           `- ${quien(ctx, r)}${r.nombre} (${TIPO_LEGIBLE[r.estado] || r.estado}${
             r.fecha_diagnostico ? `, desde ${fecha(r.fecha_diagnostico)}` : ''
-          })`
+          })${r.medicacion ? `. Medicación: ${r.medicacion}` : ''}`
       )
       .join('\n');
     let grafico;

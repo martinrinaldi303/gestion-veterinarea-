@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { horaValida, ahoraEn, preferencias, debeAvisar } = require('../services/avisos');
+const { horaValida, ahoraEn, preferencias, debeAvisar, tocaDosisPorHora } = require('../services/avisos');
 
 const DEFAULTS = { hora: '08:00', dias: 1 };
 const ZONA = 'America/Argentina/Buenos_Aires'; // UTC-3, sin horario de verano
@@ -43,4 +43,25 @@ test('debeAvisar: a partir de su hora, una sola vez por día', () => {
   assert.equal(debeAvisar({ ...pref, ultimo: '2026-11-14' }, { fecha: '2026-11-14', hora: '09:00' }), false);
   assert.equal(debeAvisar({ ...pref, ultimo: '2026-11-13' }, { fecha: '2026-11-14', hora: '09:00' }), true);
   assert.equal(debeAvisar({ ...pref, activo: false }, { fecha: '2026-11-14', hora: '09:00' }), false);
+});
+
+test('tocaDosisPorHora: avisa cuando llega la hora de la dosis, no antes', () => {
+  const med = { frecuencia_unidad: 'horas', proxima_fecha: '2026-11-15', proxima_hora: '13:00' };
+  assert.equal(tocaDosisPorHora(med, { fecha: '2026-11-15', hora: '12:59' }), false);
+  assert.equal(tocaDosisPorHora(med, { fecha: '2026-11-15', hora: '13:00' }), true);
+  // Si el servidor estuvo apagado, sale cuando vuelve...
+  assert.equal(tocaDosisPorHora(med, { fecha: '2026-11-16', hora: '09:00' }), true);
+  // ...pero no una dosis de hace más de un día.
+  assert.equal(tocaDosisPorHora(med, { fecha: '2026-11-16', hora: '13:01' }), false);
+  // Cruza la medianoche.
+  const noche = { frecuencia_unidad: 'horas', proxima_fecha: '2026-11-16', proxima_hora: '02:30' };
+  assert.equal(tocaDosisPorHora(noche, { fecha: '2026-11-15', hora: '23:59' }), false);
+  assert.equal(tocaDosisPorHora(noche, { fecha: '2026-11-16', hora: '02:30' }), true);
+});
+
+test('tocaDosisPorHora: sólo medicación cada N horas con hora cargada', () => {
+  const ahora = { fecha: '2026-11-15', hora: '20:00' };
+  assert.equal(tocaDosisPorHora({ frecuencia_unidad: 'dias', proxima_fecha: '2026-11-15', proxima_hora: null }, ahora), false);
+  assert.equal(tocaDosisPorHora({ frecuencia_unidad: 'horas', proxima_fecha: '2026-11-15', proxima_hora: null }, ahora), false);
+  assert.equal(tocaDosisPorHora({ frecuencia_unidad: 'horas', proxima_fecha: null, proxima_hora: '10:00' }, ahora), false);
 });

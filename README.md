@@ -6,19 +6,25 @@ ingreso con **Google**, un **dashboard** y un **asistente** que responde con gr�
 
 ## Qué hace
 
-- **Alta guiada en 4 pasos**: datos (con foto), intervenciones (pregunta si está castrado/a y
-  otras cirugías), medicación (qué toma y **cada cuánto**) y confirmación.
+- **Alta guiada en 5 pasos**: datos (con foto), intervenciones (pregunta si está castrado/a y
+  otras cirugías), enfermedades, medicación (qué toma y **cada cuánto**) y confirmación. Cada
+  intervención y cada enfermedad puede llevar **varias medicaciones** (lo que se le indicó).
 - **Historial sanitario** de cada mascota (diseño de Google Stitch): enfermedades, medicación,
-  intervenciones, evolución de peso, próximas dosis y últimas dosis aplicadas.
+  intervenciones, evolución de peso, próximas dosis y últimas dosis aplicadas. Cada enfermedad e
+  intervención muestra su medicación, y se le pueden sumar más desde su tarjeta.
 - **Carnet de vacunación**: vacunas con su vencimiento, dosis aplicadas, carnet escaneado (foto o
   PDF) y versión para imprimir.
 - **Registrar dosis**: un botón y la próxima se programa sola según la frecuencia.
+- **Cada cuánto**: en horas (por ejemplo, cada 5 horas), días, semanas, meses o años. La próxima
+  dosis siempre se cuenta desde la **última aplicación** (con su hora, si es cada tantas horas), no
+  desde el día en que se carga el dato.
 - **Dashboard**: dosis de la semana, atrasadas, próximas 30 días y gráficos (dosis por mes, peso,
   tipos de animal, medicación y enfermedades).
 - **Asistente**: preguntás en español ("¿cuánto pesa Rocky?", "¿qué dosis están atrasadas?",
   "¿está castrado Michi?") y responde con tus datos y un gráfico a la derecha.
 - **Avisos por correo** antes de cada vencimiento: cada usuario elige a qué correo, a qué hora y con
-  cuántos días de anticipación (y puede mandarse una prueba).
+  cuántos días de anticipación (y puede mandarse una prueba). La medicación cada tantas horas
+  avisa aparte, a la hora de cada dosis.
 - **Modo oscuro** con un botón (o según el tema del sistema) y sin emojis.
 - **Se adapta a cualquier pantalla** (celular, tablet o PC) y se puede **abrir desde el celular**
   escaneando un código QR. En el celular las tablas se ven como tarjetas y los botones son más grandes.

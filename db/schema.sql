@@ -69,13 +69,17 @@ CREATE TABLE IF NOT EXISTS enfermedades (
 CREATE TABLE IF NOT EXISTS medicaciones (
   id INT AUTO_INCREMENT PRIMARY KEY,
   mascota_id INT NOT NULL,
+  enfermedad_id INT NULL,                  -- para qué se indicó: una enfermedad de la ficha...
+  intervencion_id INT NULL,                -- ...o una intervención (como mucho una de las dos)
   tipo VARCHAR(40) NOT NULL DEFAULT 'antiparasitario', -- antiparasitario / vacuna / tratamiento / otro
   nombre VARCHAR(160) NOT NULL,
   fecha_aplicacion DATE NOT NULL,          -- última vez que se aplicó
+  hora_aplicacion CHAR(5) NULL,            -- 'HH:MM' de esa aplicación (sólo con frecuencia en horas)
   proxima_fecha DATE NULL,                 -- próxima dosis (dispara el aviso por mail)
+  proxima_hora CHAR(5) NULL,               -- 'HH:MM' de la próxima (sólo con frecuencia en horas)
   dosis VARCHAR(120) NULL,
   frecuencia_valor INT NULL,               -- "cada cuánto": cantidad...
-  frecuencia_unidad VARCHAR(10) NULL,      -- ...y unidad: dias / semanas / meses / anios
+  frecuencia_unidad VARCHAR(10) NULL,      -- ...y unidad: horas / dias / semanas / meses / anios
   notas TEXT NULL,
   notificado TINYINT(1) NOT NULL DEFAULT 0,
   activo TINYINT(1) NOT NULL DEFAULT 1,
@@ -91,6 +95,7 @@ CREATE TABLE IF NOT EXISTS dosis_aplicadas (
   id INT AUTO_INCREMENT PRIMARY KEY,
   medicacion_id INT NOT NULL,
   fecha DATE NOT NULL,
+  hora CHAR(5) NULL,                       -- 'HH:MM' (sólo medicaciones cada N horas)
   creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_dosis_medicacion FOREIGN KEY (medicacion_id)
     REFERENCES medicaciones(id) ON DELETE CASCADE,

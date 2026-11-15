@@ -5,7 +5,7 @@
   const {
     esc, fecha, relativo, edadTexto, numero, kg, tipoLegible, ICONO_TIPO, icono, insignia,
     insigniaDosis, estadoDosis, cargando, estadoVacio, api, avisar, confirmar, formularioModal,
-    abrirMenu, registrarDosis, Estado,
+    abrirMenu, registrarDosis, Estado, fechaYHora,
   } = UI;
 
   const contenido = document.getElementById('contenido');
@@ -35,6 +35,25 @@
   const noVacunas = () => F.medicaciones.filter((m) => m.tipo !== 'vacuna');
   const deBaja = () => !F.mascota.activo || Boolean(F.mascota.fecha_deceso);
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
+
+  // Las que tienen próxima dosis, de la más cercana a la más lejana (con la hora, si es cada N horas).
+  const proximasDosis = () =>
+    F.medicaciones
+      .filter((md) => md.proxima_fecha)
+      .sort((a, b) => Fechas.momento(a.proxima_fecha, a.proxima_hora).localeCompare(Fechas.momento(b.proxima_fecha, b.proxima_hora)));
+
+  // Medicación asociada a una enfermedad o intervención (col: enfermedad_id | intervencion_id).
+  const COL_VINCULO = { enfermedades: 'enfermedad_id', intervenciones: 'intervencion_id' };
+  const medicacionesDe = (tabla, rid) => F.medicaciones.filter((md) => md[COL_VINCULO[tabla]] === rid);
+
+  // Para qué se indicó una medicación, si esa enfermedad o intervención sigue en la ficha.
+  function paraQue(md) {
+    const e = md.enfermedad_id && F.enfermedades.find((r) => r.id === md.enfermedad_id);
+    if (e) return { nombre: e.nombre, valor: `enfermedades:${e.id}` };
+    const i = md.intervencion_id && F.intervenciones.find((r) => r.id === md.intervencion_id);
+    if (i) return { nombre: i.nombre, valor: `intervenciones:${i.id}` };
+    return null;
+  }
 
   // ------------------------------------------------------------ carga
   async function cargar() {
@@ -111,7 +130,7 @@
     const m = F.mascota;
     const edad = edadTexto(m.fecha_nacimiento);
     const castrado = F.intervenciones.some((i) => i.tipo === 'castracion');
-    const atrasadas = F.medicaciones.filter((md) => (estadoDosis(md.proxima_fecha).dias ?? 0) < 0).length;
+    const atrasadas = F.medicaciones.filter((md) => estadoDosis(md.proxima_fecha, md.proxima_hora).atrasada).length;
     const ultimoPeso = F.pesos[F.pesos.length - 1];
 
     let pastilla = insignia('Activa', 'ok', 'verified');
@@ -128,8 +147,7 @@
       else insignias.push(insignia('Avisos por correo sin activar', 'neutra', 'mail'));
     }
 
-    const proximas = F.medicaciones.filter((md) => md.proxima_fecha).sort((a, b) => a.proxima_fecha.localeCompare(b.proxima_fecha));
-    const prox = proximas[0];
+    const prox = proximasDosis()[0];
 
     return `<section class="tarjeta p-5 flex flex-col xl:flex-row gap-5">
       <div class="flex flex-col sm:flex-row items-start sm:items-center gap-4 xl:min-w-[340px]">
@@ -188,7 +206,7 @@
             prox
               ? `<span class="text-headline-md break-words">${esc(prox.nombre)}</span>
                  <span class="text-body-sm text-on-surface-variant">${tipoLegible(prox.tipo)}${prox.dosis ? ` · ${esc(prox.dosis)}` : ''}</span>
-                 <span class="flex items-center gap-2 mt-2 flex-wrap"><span class="text-label-md num">${fecha(prox.proxima_fecha)}</span>${insigniaDosis(prox.proxima_fecha)}</span>`
+                 <span class="flex items-center gap-2 mt-2 flex-wrap"><span class="text-label-md num">${fechaYHora(prox.proxima_fecha, prox.proxima_hora)}</span>${insigniaDosis(prox.proxima_fecha, prox.proxima_hora)}</span>`
               : '<span class="text-body-md text-on-surface-variant">No hay dosis programadas.</span>'
           }
         </div>
@@ -225,6 +243,38 @@
 
   const vacio = (texto) => `<p class="text-body-md text-on-surface-variant">${texto}</p>`;
 
+  function filaAsociada(md) {
+    const frec = Fechas.describirFrecuencia(md.frecuencia_valor, md.frecuencia_unidad);
+    const detalle = [tipoLegible(md.tipo), esc(md.dosis), frec].filter(Boolean).join(' · ');
+    return `<li class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 py-2.5 rounded-lg bg-surface-container-lowest">
+      <div class="flex items-start gap-2.5 min-w-0">
+        ${icono(ICONO_TIPO[md.tipo] || 'medication', 'text-primary mt-0.5', 18)}
+        <div class="min-w-0"><p class="text-label-md break-words">${esc(md.nombre)}</p>
+        <p class="text-body-sm text-on-surface-variant">${detalle}</p></div>
+      </div>
+      <div class="flex items-center justify-between sm:justify-end gap-2 flex-wrap pl-7 sm:pl-0">
+        <span class="flex items-center gap-2">${md.proxima_fecha ? `<span class="text-body-sm num">${fechaYHora(md.proxima_fecha, md.proxima_hora)}</span>` : ''}${insigniaDosis(md.proxima_fecha, md.proxima_hora)}</span>
+        <span class="flex items-center gap-0.5 no-imprimir">
+          ${deBaja() ? '' : `<button type="button" class="btn btn-secundario btn-sm" data-aplicar="${md.id}" title="Registrar dosis aplicada" aria-label="Registrar dosis de ${esc(md.nombre)}">${icono('check')}<span class="sm:hidden xl:inline">Registrar</span></button>`}
+          ${accionesRegistro('medicaciones', md.id, md.nombre)}
+        </span>
+      </div>
+    </li>`;
+  }
+
+  // La medicación que se indicó para una enfermedad o intervención (puede ser más de una).
+  function medicacionAsociada(tabla, reg) {
+    const lista = medicacionesDe(tabla, reg.id);
+    const titulo = lista.length ? `Medicación (${lista.length})` : 'Sin medicación asociada';
+    return `<div class="flex flex-col gap-2 pt-3 mt-1 border-t border-borde">
+      <div class="flex items-center justify-between gap-2">
+        <p class="etiqueta">${titulo}</p>
+        <button type="button" class="btn btn-fantasma btn-sm no-imprimir" data-agregar-med="${tabla}:${reg.id}" aria-label="Agregar medicación para ${esc(reg.nombre)}">${icono('add')}Agregar medicación</button>
+      </div>
+      ${lista.length ? `<ul class="flex flex-col gap-2">${lista.map(filaAsociada).join('')}</ul>` : ''}
+    </div>`;
+  }
+
   function secEnfermedades() {
     const ESTADO = {
       activa: ['Activa', 'aviso', 'monitor_heart'],
@@ -244,11 +294,12 @@
                 </div>
               </div>
               ${r.notas ? `<p class="text-body-md whitespace-pre-line">${esc(r.notas)}</p>` : ''}
+              ${medicacionAsociada('enfermedades', r)}
             </article>`;
           })
           .join('')}</div>`
       : vacio('No hay enfermedades registradas.');
-    return seccion('enfermedades', 'stethoscope', 'Enfermedades registradas', 'Diagnósticos y su seguimiento', botonAgregar('enfermedades', 'Agregar diagnóstico'), cuerpo);
+    return seccion('enfermedades', 'stethoscope', 'Enfermedades registradas', 'Diagnósticos, su seguimiento y su medicación', botonAgregar('enfermedades', 'Agregar diagnóstico'), cuerpo);
   }
 
   function estadoAviso(md) {
@@ -257,6 +308,8 @@
     // Según la configuración de avisos del usuario; si están apagados, se dice.
     const av = Estado.avisos;
     if (av && !av.activo) return `${icono('notifications_off', 'text-outline', 16)}<span>Avisos apagados</span>`;
+    // Cada N horas: el aviso sale a la hora de la dosis, no en el resumen diario.
+    if (md.proxima_hora) return `${icono('schedule_send', 'text-tertiary', 16)}<span>Se avisa a las ${esc(md.proxima_hora)} hs</span>`;
     const dias = av ? av.dias : 1;
     const cuando = dias === 0 ? 'el mismo día' : dias === 1 ? '1 día antes' : `${dias} días antes`;
     return `${icono('schedule_send', 'text-tertiary', 16)}<span>Se avisa ${cuando}${av ? `, ${esc(av.hora)} hs` : ''}</span>`;
@@ -264,12 +317,13 @@
 
   function tarjetaMedicacion(md) {
     const frec = Fechas.describirFrecuencia(md.frecuencia_valor, md.frecuencia_unidad);
+    const para = paraQue(md);
     return `<article class="panel-suave p-4 rounded-xl flex flex-col gap-3">
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div class="flex items-center gap-3 min-w-0">
           <div class="w-10 h-10 rounded-lg bg-primary/10 text-primary grid place-items-center shrink-0">${icono(ICONO_TIPO[md.tipo] || 'medication', '', 22)}</div>
           <div class="min-w-0"><h3 class="text-headline-md break-words">${esc(md.nombre)}</h3>
-          <p class="text-body-sm text-on-surface-variant">${tipoLegible(md.tipo)}</p></div>
+          <p class="text-body-sm text-on-surface-variant">${tipoLegible(md.tipo)}${para ? ` · Para ${esc(para.nombre)}` : ''}</p></div>
         </div>
         <div class="flex items-center gap-2 no-imprimir">
           ${deBaja() ? '' : `<button type="button" class="btn btn-primario btn-sm" data-aplicar="${md.id}">${icono('check')}Registrar dosis</button>`}
@@ -278,8 +332,8 @@
       </div>
       <dl class="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 rounded-lg bg-surface-container-lowest">
         <div><dt class="etiqueta">Dosis / frecuencia</dt><dd class="text-label-md mt-1">${esc(md.dosis) || '—'}${frec ? `<span class="block text-body-sm text-on-surface-variant">${frec}</span>` : ''}</dd></div>
-        <div><dt class="etiqueta">Última aplicación</dt><dd class="text-label-md mt-1 num">${fecha(md.fecha_aplicacion)}</dd></div>
-        <div><dt class="etiqueta">Próxima dosis</dt><dd class="mt-1 flex flex-col items-start gap-1">${md.proxima_fecha ? `<span class="text-label-md num">${fecha(md.proxima_fecha)}</span>` : ''}${insigniaDosis(md.proxima_fecha)}</dd></div>
+        <div><dt class="etiqueta">Última aplicación</dt><dd class="text-label-md mt-1 num">${fechaYHora(md.fecha_aplicacion, md.hora_aplicacion)}</dd></div>
+        <div><dt class="etiqueta">Próxima dosis</dt><dd class="mt-1 flex flex-col items-start gap-1">${md.proxima_fecha ? `<span class="text-label-md num">${fechaYHora(md.proxima_fecha, md.proxima_hora)}</span>` : ''}${insigniaDosis(md.proxima_fecha, md.proxima_hora)}</dd></div>
         <div><dt class="etiqueta">Aviso por correo</dt><dd class="mt-1 text-body-sm flex items-start gap-1.5">${estadoAviso(md)}</dd></div>
       </dl>
       ${md.notas ? `<p class="text-body-sm text-on-surface-variant whitespace-pre-line">${esc(md.notas)}</p>` : ''}
@@ -306,10 +360,10 @@
             .map((v) => {
               const frec = Fechas.describirFrecuencia(v.frecuencia_valor, v.frecuencia_unidad);
               return `<tr>
-                <td data-etiqueta="Vacuna"><span class="flex items-center gap-2">${icono(estadoDosis(v.proxima_fecha).dias < 0 ? 'event_busy' : 'verified', 'text-primary', 18)}
+                <td data-etiqueta="Vacuna"><span class="flex items-center gap-2">${icono(estadoDosis(v.proxima_fecha, v.proxima_hora).atrasada ? 'event_busy' : 'verified', 'text-primary', 18)}
                   <span><span class="block font-medium">${esc(v.nombre)}</span><span class="block text-body-sm text-on-surface-variant">${[esc(v.dosis), frec].filter(Boolean).join(' · ') || 'Sin frecuencia cargada'}</span></span></span></td>
-                <td data-etiqueta="Última aplicación" class="num">${fecha(v.fecha_aplicacion)}</td>
-                <td data-etiqueta="Vencimiento"><span class="flex flex-col items-end sm:items-start gap-1">${v.proxima_fecha ? `<span class="num font-medium">${fecha(v.proxima_fecha)}</span>` : ''}${insigniaDosis(v.proxima_fecha)}</span></td>
+                <td data-etiqueta="Última aplicación" class="num">${fechaYHora(v.fecha_aplicacion, v.hora_aplicacion)}</td>
+                <td data-etiqueta="Vencimiento"><span class="flex flex-col items-end sm:items-start gap-1">${v.proxima_fecha ? `<span class="num font-medium">${fechaYHora(v.proxima_fecha, v.proxima_hora)}</span>` : ''}${insigniaDosis(v.proxima_fecha, v.proxima_hora)}</span></td>
                 <td data-etiqueta="Recordatorio" class="hidden xl:table-cell text-body-sm"><span class="flex items-start gap-1.5">${estadoAviso(v)}</span></td>
                 <td class="der acciones no-imprimir"><div class="flex justify-end items-center gap-1">
                   ${deBaja() ? '' : `<button type="button" class="btn btn-secundario btn-sm" data-aplicar="${v.id}" title="Registrar dosis aplicada">${icono('check')}<span class="sm:hidden lg:inline">Registrar</span></button>`}
@@ -322,7 +376,7 @@
     const historial = aplicadas.length
       ? `<div><p class="etiqueta mb-2">Dosis aplicadas</p>
           <ul class="grid grid-cols-1 sm:grid-cols-2 gap-x-6">${aplicadas
-            .map((a) => `<li class="flex items-center justify-between gap-3 py-1.5 border-b border-borde text-body-sm"><span>${esc(a.nombre)}</span><span class="num text-on-surface-variant">${fecha(a.fecha)}</span></li>`)
+            .map((a) => `<li class="flex items-center justify-between gap-3 py-1.5 border-b border-borde text-body-sm"><span>${esc(a.nombre)}</span><span class="num text-on-surface-variant">${fechaYHora(a.fecha, a.hora)}</span></li>`)
             .join('')}</ul></div>`
       : '';
 
@@ -381,6 +435,7 @@
                 <div class="flex items-center gap-2 shrink-0">${insignia(`${tipoLegible(r.tipo)} · ${r.fecha ? fecha(r.fecha) : 'sin fecha'}`, 'neutra')}${accionesRegistro('intervenciones', r.id, r.nombre)}</div>
               </div>
               ${r.notas ? `<p class="text-body-md whitespace-pre-line">${esc(r.notas)}</p>` : ''}
+              ${medicacionAsociada('intervenciones', r)}
             </article>`
           )
           .join('')}</div>`
@@ -442,18 +497,15 @@
   }
 
   function secHitos() {
-    const lista = F.medicaciones
-      .filter((md) => md.proxima_fecha)
-      .sort((a, b) => a.proxima_fecha.localeCompare(b.proxima_fecha))
-      .slice(0, 6);
+    const lista = proximasDosis().slice(0, 6);
     const cuerpo = lista.length
       ? `<ul class="flex flex-col gap-2">${lista
           .map((md) => {
-            const e = estadoDosis(md.proxima_fecha);
+            const e = estadoDosis(md.proxima_fecha, md.proxima_hora);
             return `<li class="p-2.5 rounded-lg panel-suave flex items-start gap-2.5">
               ${icono(ICONO_TIPO[md.tipo] || 'medication', 'text-primary mt-0.5', 18)}
               <div class="min-w-0 flex-1"><p class="text-label-md break-words">${esc(md.nombre)}</p>
-              <p class="text-body-sm text-on-surface-variant num">${fecha(md.proxima_fecha)} · ${relativo(e.dias)}</p></div>
+              <p class="text-body-sm text-on-surface-variant num">${fechaYHora(md.proxima_fecha, md.proxima_hora)} · ${relativo(e.dias)}</p></div>
               ${insignia(e.texto, e.clase, e.icono)}
             </li>`;
           })
@@ -471,7 +523,7 @@
       ? `<ul class="flex flex-col divide-y divide-borde text-body-sm">${lista
           .map(
             (a) => `<li class="py-2 flex items-start gap-2">${icono(ICONO_TIPO[a.tipo] || 'medication', 'text-on-surface-variant mt-px', 16)}
-              <span class="flex-1 min-w-0 break-words">${esc(a.nombre)}</span><span class="num text-on-surface-variant shrink-0">${fecha(a.fecha)}</span></li>`
+              <span class="flex-1 min-w-0 break-words">${esc(a.nombre)}</span><span class="num text-on-surface-variant shrink-0">${fechaYHora(a.fecha, a.hora)}</span></li>`
           )
           .join('')}</ul>`
       : vacio('Todavía no hay dosis aplicadas.');
@@ -482,7 +534,7 @@
   }
 
   // ------------------------------------------------------------ formularios
-  const OPC_UNIDAD = [['', 'Sin frecuencia'], ['dias', 'días'], ['semanas', 'semanas'], ['meses', 'meses'], ['anios', 'años']];
+  const OPC_UNIDAD = [['', 'Sin frecuencia'], ['horas', 'horas'], ['dias', 'días'], ['semanas', 'semanas'], ['meses', 'meses'], ['anios', 'años']];
 
   async function guardar(url, metodo, cuerpo, mensaje) {
     await api(url, { metodo, cuerpo });
@@ -510,46 +562,103 @@
     });
   }
 
-  function formMedicacion(reg, tipoInicial) {
+  // vinculo: 'enfermedades:ID' o 'intervenciones:ID' para cargarla ya asociada (desde su tarjeta).
+  function formMedicacion(reg, tipoInicial, vinculo) {
     const esVacuna = (reg ? reg.tipo : tipoInicial) === 'vacuna';
-    const r = reg || { tipo: tipoInicial || 'antiparasitario', fecha_aplicacion: Fechas.hoyISO(), frecuencia_unidad: esVacuna ? 'anios' : '' };
-    const calcular = (v) => Fechas.sumarFrecuencia(v.fecha_aplicacion, v.frecuencia_valor, v.frecuencia_unidad);
+    const r = reg
+      ? { ...reg, vinculo: (paraQue(reg) || { valor: '' }).valor }
+      : // Sin fecha por defecto: la próxima dosis se cuenta desde la última aplicación real, no
+        // desde el día en que se carga (para hoy está el botón "Ahora").
+        { tipo: tipoInicial || 'antiparasitario', frecuencia_unidad: esVacuna ? 'anios' : '', vinculo: vinculo || '' };
+    const calcular = (v) => Fechas.proximaDosis(v.fecha_aplicacion, v.hora_aplicacion, v.frecuencia_valor, v.frecuencia_unidad);
+    const AYUDA_PROXIMA = 'Se completa sola con la frecuencia. Podés cambiarla a mano.';
+
+    // A qué enfermedad o intervención se asocia (si hay alguna; a una vacuna, sólo si ya lo estaba).
+    const opcVinculo = [
+      ['', 'Ninguna (uso general)'],
+      ...F.enfermedades.map((e) => [`enfermedades:${e.id}`, `Enfermedad: ${e.nombre}`]),
+      ...F.intervenciones.map((i) => [`intervenciones:${i.id}`, `Intervención: ${i.nombre}`]),
+    ];
+    const conVinculo = opcVinculo.length > 1 && (!esVacuna || r.vinculo);
+    const [tablaV, idV] = (vinculo || '').split(':');
+    const destino = vinculo && buscarRegistro(tablaV, idV);
+
     formularioModal({
-      titulo: reg ? `Editar ${reg.nombre}` : esVacuna ? 'Agregar vacuna' : 'Agregar medicación',
-      subtitulo: 'Con "cada cuánto" la próxima dosis se calcula sola y te avisamos por correo antes.',
+      titulo: reg ? `Editar ${reg.nombre}` : esVacuna ? 'Agregar vacuna' : destino ? `Agregar medicación para ${destino.nombre}` : 'Agregar medicación',
+      subtitulo: 'Con "cada cuánto" la próxima dosis se cuenta desde la última aplicación y te avisamos por correo.',
       campos: [
         { nombre: 'tipo', etiqueta: 'Tipo', tipo: 'select', opciones: [['antiparasitario', 'Antiparasitario'], ['vacuna', 'Vacuna'], ['tratamiento', 'Tratamiento'], ['otro', 'Otro']] },
-        { nombre: 'nombre', etiqueta: esVacuna ? 'Vacuna' : 'Medicamento', requerido: true, placeholder: esVacuna ? 'Ej.: Antirrábica, Quíntuple' : 'Ej.: Bravecto, Pipeta', attrs: 'maxlength="160"' },
-        { nombre: 'dosis', etiqueta: 'Dosis', placeholder: 'Ej.: 1 comprimido', attrs: 'maxlength="120"' },
-        { nombre: 'fecha_aplicacion', etiqueta: 'Última aplicación', tipo: 'date', requerido: true, attrs: `max="${Fechas.hoyISO()}"` },
+        { nombre: 'nombre', etiqueta: esVacuna ? 'Vacuna' : 'Medicamento', requerido: true, placeholder: esVacuna ? 'Ej.: Antirrábica, Quíntuple' : r.vinculo ? 'Ej.: Amoxicilina, Meloxicam' : 'Ej.: Bravecto, Pipeta', attrs: 'maxlength="160"' },
+        { nombre: 'dosis', etiqueta: 'Dosis', ancho: 'completo', placeholder: 'Ej.: 1 comprimido', attrs: 'maxlength="120"' },
         { nombre: 'frecuencia_valor', etiqueta: 'Cada cuánto (cantidad)', tipo: 'number', attrs: 'min="1" max="999" step="1" inputmode="numeric"' },
         { nombre: 'frecuencia_unidad', etiqueta: 'Unidad', tipo: 'select', opciones: OPC_UNIDAD },
-        { nombre: 'proxima_fecha', etiqueta: 'Próxima dosis', tipo: 'date', ancho: 'completo', ayuda: 'Se completa sola con la frecuencia. Podés cambiarla a mano.' },
+        {
+          nombre: 'fecha_aplicacion', etiqueta: 'Última aplicación', tipo: 'date', requerido: true, attrs: `max="${Fechas.hoyISO()}"`,
+          ayuda: `Desde acá se cuenta la próxima dosis. <button type="button" class="font-medium text-primary underline underline-offset-2" data-ahora>Poner ahora</button>`,
+        },
+        { nombre: 'hora_aplicacion', etiqueta: 'Hora de la última aplicación', tipo: 'time' },
+        { nombre: 'proxima_fecha', etiqueta: 'Próxima dosis', tipo: 'date', ancho: 'completo', ayuda: AYUDA_PROXIMA },
+        ...(conVinculo
+          ? [{ nombre: 'vinculo', etiqueta: 'Asociada a', tipo: 'select', ancho: 'completo', opciones: opcVinculo, ayuda: 'La enfermedad o intervención para la que se indicó.' }]
+          : []),
         { nombre: 'notas', etiqueta: 'Notas', tipo: 'textarea', ancho: 'completo' },
       ],
       valores: r,
       alMontar(form) {
         const e = form.elements;
+        const campoHora = e.hora_aplicacion.closest('.campo');
+        const ayudaProxima = form.querySelector('[data-ayuda="proxima_fecha"]');
         // Si la próxima fecha coincide con la calculada, se sigue recalculando; si la tocaste, se respeta.
-        let manual = Boolean(r.proxima_fecha && r.proxima_fecha !== calcular(r));
+        // Cada N horas no se toca a mano: se cuenta siempre desde la fecha y hora de la última aplicación.
+        const inicial = calcular(r);
+        let manual = Boolean(r.proxima_fecha && r.proxima_fecha !== (inicial && inicial.fecha));
         const recalcular = () => {
-          if (manual) return;
-          e.proxima_fecha.value = calcular({
+          const porHoras = Boolean(e.frecuencia_valor.value) && Fechas.esPorHoras(e.frecuencia_unidad.value);
+          campoHora.hidden = !Fechas.esPorHoras(e.frecuencia_unidad.value);
+          e.proxima_fecha.readOnly = porHoras;
+          const p = calcular({
             fecha_aplicacion: e.fecha_aplicacion.value,
+            hora_aplicacion: e.hora_aplicacion.value,
             frecuencia_valor: e.frecuencia_valor.value,
             frecuencia_unidad: e.frecuencia_unidad.value,
-          }) || '';
+          });
+          if (porHoras) {
+            e.proxima_fecha.value = p ? p.fecha : '';
+            ayudaProxima.textContent = p
+              ? `${fechaYHora(p.fecha, p.hora)}: se cuenta desde la última aplicación y te avisamos por correo a esa hora.`
+              : 'Completá la fecha y la hora de la última aplicación: la próxima dosis se cuenta desde ahí.';
+            return;
+          }
+          ayudaProxima.textContent = AYUDA_PROXIMA;
+          if (!manual) e.proxima_fecha.value = p ? p.fecha : '';
         };
-        ['fecha_aplicacion', 'frecuencia_valor', 'frecuencia_unidad'].forEach((n) => {
+        ['fecha_aplicacion', 'hora_aplicacion', 'frecuencia_valor', 'frecuencia_unidad'].forEach((n) => {
           e[n].addEventListener('input', recalcular);
           e[n].addEventListener('change', recalcular);
         });
         e.proxima_fecha.addEventListener('input', () => (manual = Boolean(e.proxima_fecha.value)));
+        form.querySelector('[data-ahora]').addEventListener('click', () => {
+          e.fecha_aplicacion.value = Fechas.hoyISO();
+          e.hora_aplicacion.value = Fechas.horaActual();
+          recalcular();
+        });
         recalcular();
       },
       alEnviar(d) {
         if (!d.frecuencia_valor) d.frecuencia_unidad = '';
-        if (d.frecuencia_valor && !d.frecuencia_unidad) throw new Error('Elegí la unidad de "cada cuánto" (días, semanas, meses o años).');
+        if (d.frecuencia_valor && !d.frecuencia_unidad) throw new Error('Elegí la unidad de "cada cuánto" (horas, días, semanas, meses o años).');
+        if (d.frecuencia_valor && Fechas.esPorHoras(d.frecuencia_unidad)) {
+          if (!d.hora_aplicacion) throw new Error('Completá la hora de la última aplicación: la próxima dosis se cuenta desde ahí.');
+          d.proxima_fecha = ''; // la calcula el servidor desde la última aplicación
+        } else {
+          d.hora_aplicacion = '';
+        }
+        if ('vinculo' in d) {
+          const [tabla, rid] = d.vinculo.split(':');
+          d.enfermedad_id = tabla === 'enfermedades' ? rid : '';
+          d.intervencion_id = tabla === 'intervenciones' ? rid : '';
+          delete d.vinculo;
+        }
         return reg
           ? guardar(`/api/medicaciones/${reg.id}`, 'PUT', d, 'Medicación actualizada.')
           : guardar(`/api/mascotas/${id}/medicaciones`, 'POST', d, d.tipo === 'vacuna' ? 'Vacuna agregada al carnet.' : 'Medicación agregada.');
@@ -557,8 +666,35 @@
     });
   }
 
+  // Al cargar una enfermedad o intervención nueva se le pueden sumar varias medicaciones
+  // (van en el mismo pedido y se guardan juntas). Al editarla, la medicación se maneja desde
+  // su tarjeta. Devuelve las opciones extra de formularioModal y lo que hay que mandar.
+  function conMedicaciones(reg, ayuda) {
+    if (reg) return { opciones: {}, cuerpo: (d) => d, mensaje: (m) => m };
+    const lista = [];
+    return {
+      opciones: {
+        ancho: true,
+        extra: `<div class="flex flex-col gap-3 pt-4 border-t border-borde">
+          <div><p class="rotulo">Medicación</p><p class="ayuda mt-1">${ayuda}</p></div>
+          <div data-meds></div>
+        </div>`,
+        alMontar: (form) =>
+          UI.editorMedicaciones(form.querySelector('[data-meds]'), lista, { nueva: { tipo: 'tratamiento' }, anidado: true, placeholder: 'Ej.: Amoxicilina, Meloxicam' }),
+      },
+      cuerpo(d) {
+        const problema = UI.validarMedicaciones(lista);
+        if (problema) throw new Error(problema);
+        return { ...d, medicaciones: UI.medicacionesParaEnviar(lista) };
+      },
+      mensaje: (m) => (lista.length ? `${m.slice(0, -1)} con ${plural(lista.length, 'medicación', 'medicaciones')}.` : m),
+    };
+  }
+
   function formEnfermedad(reg) {
+    const meds = conMedicaciones(reg, 'Lo que le indicaron para esta enfermedad: podés cargar más de una, o ninguna.');
     formularioModal({
+      ...meds.opciones,
       titulo: reg ? `Editar ${reg.nombre}` : 'Agregar diagnóstico',
       campos: [
         { nombre: 'nombre', etiqueta: 'Enfermedad', requerido: true, ancho: 'completo', placeholder: 'Ej.: Otitis, Dermatitis', attrs: 'maxlength="160"' },
@@ -570,12 +706,14 @@
       alEnviar: (d) =>
         reg
           ? guardar(`/api/enfermedades/${reg.id}`, 'PUT', d, 'Diagnóstico actualizado.')
-          : guardar(`/api/mascotas/${id}/enfermedades`, 'POST', d, 'Diagnóstico agregado.'),
+          : guardar(`/api/mascotas/${id}/enfermedades`, 'POST', meds.cuerpo(d), meds.mensaje('Diagnóstico agregado.')),
     });
   }
 
   function formIntervencion(reg) {
+    const meds = conMedicaciones(reg, 'Lo que le indicaron por la intervención (analgésico, antibiótico...): podés cargar más de una, o ninguna.');
     formularioModal({
+      ...meds.opciones,
       titulo: reg ? `Editar ${reg.nombre}` : 'Agregar intervención',
       campos: [
         { nombre: 'tipo', etiqueta: 'Tipo', tipo: 'select', opciones: [['castracion', 'Castración'], ['cirugia', 'Cirugía'], ['otro', 'Otra']] },
@@ -590,11 +728,12 @@
         e.tipo.addEventListener('change', () => {
           if (!e.nombre.value || e.nombre.value === 'Castración') e.nombre.value = e.tipo.value === 'castracion' ? 'Castración' : '';
         });
+        if (meds.opciones.alMontar) meds.opciones.alMontar(form);
       },
       alEnviar: (d) =>
         reg
           ? guardar(`/api/intervenciones/${reg.id}`, 'PUT', d, 'Intervención actualizada.')
-          : guardar(`/api/mascotas/${id}/intervenciones`, 'POST', d, 'Intervención agregada.'),
+          : guardar(`/api/mascotas/${id}/intervenciones`, 'POST', meds.cuerpo(d), meds.mensaje('Intervención agregada.')),
     });
   }
 
@@ -623,9 +762,12 @@
   const NOMBRE_TABLA = { medicaciones: 'esta medicación', enfermedades: 'este diagnóstico', intervenciones: 'esta intervención', pesos: 'este registro de peso' };
 
   async function borrarRegistro(tabla, rid) {
+    const asociadas = COL_VINCULO[tabla] ? medicacionesDe(tabla, Number(rid)).length : 0;
     const ok = await confirmar({
       titulo: 'Eliminar registro',
-      texto: `¿Querés eliminar ${NOMBRE_TABLA[tabla]}? Deja de mostrarse, pero queda guardado en la base.`,
+      texto: `¿Querés eliminar ${NOMBRE_TABLA[tabla]}? Deja de mostrarse, pero queda guardado en la base.${
+        asociadas ? ` ${asociadas === 1 ? 'Su medicación sigue activa' : `Sus ${asociadas} medicaciones siguen activas`} en Medicación: si ya no la toma, eliminala aparte.` : ''
+      }`,
       aceptar: 'Eliminar',
       peligro: true,
     });
@@ -758,6 +900,7 @@
     else if ('editar' in d) formMascota();
     else if ('nuevo' in d) menuNuevo(b);
     else if ('mas' in d) menuMas(b);
+    else if (d.agregarMed) formMedicacion(null, 'tratamiento', d.agregarMed);
     else if (d.agregar) abrirFormulario(d.agregar);
     else if (d.aplicar) {
       const med = buscarRegistro('medicaciones', d.aplicar);
