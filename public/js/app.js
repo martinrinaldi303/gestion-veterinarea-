@@ -97,7 +97,7 @@
       contenido.innerHTML = `${encabezado(titulo, hoy)}<div class="tarjeta">${estadoVacio({
         icono: 'pets',
         titulo: 'Todavía no tenés mascotas cargadas',
-        texto: 'Dala de alta: te vamos a preguntar por sus intervenciones y su medicación, y cada cuánto la toma.',
+        texto: 'Dala de alta: te vamos a preguntar por sus intervenciones, sus enfermedades y su medicación, y cada cuánto la toma.',
         accion: `<button type="button" class="btn btn-primario" data-alta>${icono('add')}Dar de alta mi primera mascota</button>`,
       })}</div>`;
       contenido.querySelectorAll('[data-alta]').forEach((b) => b.addEventListener('click', abrirAlta));
@@ -265,15 +265,17 @@
 
   // ------------------------------------------------------------ alta guiada
   const TIPOS_ANIMAL = ['Perro', 'Gato', 'Conejo', 'Hurón', 'Hámster', 'Cobayo', 'Ave', 'Tortuga', 'Pez'];
-  const OPC_TIPO_MED = [['antiparasitario', 'Antiparasitario'], ['vacuna', 'Vacuna'], ['tratamiento', 'Tratamiento'], ['otro', 'Otro']];
-  const OPC_UNIDAD = [['dias', 'días'], ['semanas', 'semanas'], ['meses', 'meses'], ['anios', 'años']];
+  const OPC_ESTADO_ENF = [['activa', 'Activa'], ['cronica', 'Crónica'], ['tratada', 'Tratada']];
   const PLANTILLAS_MED = [
     { texto: 'Antiparasitario mensual', tipo: 'antiparasitario', nombre: 'Antiparasitario', frecuencia_valor: '1', frecuencia_unidad: 'meses' },
     { texto: 'Pipeta cada 3 meses', tipo: 'antiparasitario', nombre: 'Pipeta', frecuencia_valor: '3', frecuencia_unidad: 'meses' },
     { texto: 'Vacuna anual', tipo: 'vacuna', nombre: 'Vacuna', frecuencia_valor: '1', frecuencia_unidad: 'anios' },
     { texto: 'Otra medicación', tipo: 'tratamiento', nombre: '', frecuencia_valor: '', frecuencia_unidad: 'dias' },
   ];
-  const PASOS = ['Datos', 'Intervenciones', 'Medicación', 'Confirmar'];
+  const PASOS = ['Datos', 'Intervenciones', 'Enfermedades', 'Medicación', 'Confirmar'];
+  const ULTIMO = PASOS.length - 1;
+  // Medicación de una intervención o enfermedad: casi siempre un tratamiento.
+  const MED_ASOCIADA = { nueva: { tipo: 'tratamiento' }, anidado: true, placeholder: 'Ej.: Amoxicilina, Meloxicam' };
 
   function abrirAlta() {
     const st = {
@@ -283,12 +285,13 @@
       fotoUrl: null,
       castrado: '',
       fechaCastracion: '',
-      intervenciones: [],
-      medicaciones: [],
+      intervenciones: [], // { tipo, nombre, fecha, medicaciones: [] }
+      enfermedades: [], // { nombre, estado, fecha_diagnostico, medicaciones: [] }
+      medicaciones: [], // el resto: antiparasitarios, vacunas, tratamientos sin enfermedad
     };
     const m = abrirModal({
       titulo: 'Dar de alta una mascota',
-      subtitulo: 'Te vamos a preguntar por sus datos, sus intervenciones y su medicación.',
+      subtitulo: 'Te vamos a preguntar por sus datos, sus intervenciones, sus enfermedades y su medicación.',
       ancho: true,
       cuerpo: '<div data-alta></div>',
       alCerrar: () => st.fotoUrl && URL.revokeObjectURL(st.fotoUrl),
@@ -314,14 +317,14 @@
     }
 
     function pintar() {
-      const cuerpos = [pasoDatos, pasoIntervenciones, pasoMedicacion, pasoConfirmar];
+      const cuerpos = [pasoDatos, pasoIntervenciones, pasoEnfermedades, pasoMedicacion, pasoConfirmar];
       raiz.innerHTML = `${pasos()}
         <form novalidate class="flex flex-col gap-5">
           <div data-error hidden></div>
           ${cuerpos[st.paso]()}
           <div class="flex items-center justify-between gap-2 pt-4 border-t border-borde">
             ${st.paso > 0 ? `<button type="button" class="btn btn-secundario" data-atras>${icono('arrow_back')}Atrás</button>` : '<span></span>'}
-            <button type="submit" class="btn btn-primario">${st.paso === 3 ? `${icono('check')}Dar de alta` : `Siguiente${icono('arrow_forward')}`}</button>
+            <button type="submit" class="btn btn-primario">${st.paso === ULTIMO ? `${icono('check')}Dar de alta` : `Siguiente${icono('arrow_forward')}`}</button>
           </div>
         </form>`;
       const form = raiz.querySelector('form');
@@ -333,7 +336,7 @@
         avanzar(form);
       });
       const primero = form.querySelector('input:not([type=file]):not([type=radio]), select');
-      if (primero && st.paso < 3) primero.focus();
+      if (primero && st.paso < ULTIMO) primero.focus();
     }
 
     function irA(n) {
@@ -392,17 +395,23 @@
         <div class="flex flex-col gap-3">
           <div class="flex items-center justify-between gap-2">
             <p class="rotulo">¿Tuvo otras cirugías o intervenciones?</p>
-            <button type="button" class="btn btn-secundario btn-sm" data-agregar-int>${icono('add')}Agregar</button>
+            <button type="button" class="btn btn-secundario btn-sm shrink-0" data-agregar-int>${icono('add')}Agregar</button>
           </div>
           ${
             st.intervenciones.length
               ? st.intervenciones
                   .map(
-                    (it, i) => `<div class="panel-suave p-3 grid grid-cols-1 sm:grid-cols-[8.5rem,1fr,10rem,auto] gap-2 sm:items-end">
-                ${htmlCampo({ nombre: `int-tipo-${i}`, etiqueta: 'Tipo', tipo: 'select', opciones: [['cirugia', 'Cirugía'], ['otro', 'Otra']], attrs: `data-int="${i}" data-campo="tipo"` }, it.tipo)}
-                ${htmlCampo({ nombre: `int-nombre-${i}`, etiqueta: 'Cuál', placeholder: 'Ej.: extracción dental', attrs: `data-int="${i}" data-campo="nombre" maxlength="160"` }, it.nombre)}
-                ${htmlCampo({ nombre: `int-fecha-${i}`, etiqueta: 'Fecha', tipo: 'date', attrs: `data-int="${i}" data-campo="fecha" max="${Fechas.hoyISO()}"` }, it.fecha)}
-                <button type="button" class="btn btn-fantasma btn-icono" data-quitar-int="${i}" aria-label="Quitar intervención ${i + 1}">${icono('delete')}</button>
+                    (it, i) => `<div class="panel-suave p-3 sm:p-4 flex flex-col gap-3">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="etiqueta">Intervención ${i + 1}</span>
+                  <button type="button" class="btn btn-fantasma btn-sm btn-icono" data-quitar-int="${i}" aria-label="Quitar intervención ${i + 1}">${icono('delete')}</button>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-[8.5rem,1fr,10rem] gap-3 sm:items-end">
+                  ${htmlCampo({ nombre: `int-tipo-${i}`, etiqueta: 'Tipo', tipo: 'select', opciones: [['cirugia', 'Cirugía'], ['otro', 'Otra']], attrs: `data-int="${i}" data-campo="tipo"` }, it.tipo)}
+                  ${htmlCampo({ nombre: `int-nombre-${i}`, etiqueta: 'Cuál', requerido: true, placeholder: 'Ej.: extracción dental', attrs: `data-int="${i}" data-campo="nombre" maxlength="160"` }, it.nombre)}
+                  ${htmlCampo({ nombre: `int-fecha-${i}`, etiqueta: 'Fecha', tipo: 'date', attrs: `data-int="${i}" data-campo="fecha" max="${Fechas.hoyISO()}"` }, it.fecha)}
+                </div>
+                <div data-meds-int="${i}"></div>
               </div>`
                   )
                   .join('')
@@ -411,60 +420,66 @@
         </div>`;
     }
 
-    // ---- paso 3: medicación y frecuencia
-    function textoProxima(md) {
-      const prox = Fechas.sumarFrecuencia(md.fecha_aplicacion, md.frecuencia_valor, md.frecuencia_unidad);
-      // Un solo <span> de texto: el contenedor es flex y si no cada pedazo queda en su columna.
-      if (prox) {
-        const d = Fechas.diasEntre(Fechas.hoyISO(), prox);
-        return `${icono('event', '', 16)}<span>Próxima dosis: <strong class="num">${fecha(prox)}</strong> (${relativo(d)}). Te avisamos por correo.</span>`;
-      }
-      if (md.frecuencia_valor) return `${icono('info', '', 16)}<span>Completá la fecha de la última aplicación para calcular la próxima dosis.</span>`;
-      return `${icono('info', '', 16)}<span>Sin frecuencia: no se programa la próxima dosis.</span>`;
-    }
-
-    function pasoMedicacion() {
-      return `<div>
-          <p class="rotulo">¿Toma alguna medicación, antiparasitario o vacuna?</p>
-          <p class="ayuda mt-1">Contanos cada cuánto se aplica: calculamos la próxima dosis y te avisamos por correo antes.</p>
+    // ---- paso 3: enfermedades, cada una con la medicación que le indicaron
+    function pasoEnfermedades() {
+      return `<div class="flex items-start justify-between gap-2">
+          <div>
+            <p class="rotulo">¿Tiene alguna enfermedad diagnosticada?</p>
+            <p class="ayuda mt-1">Cargá cada diagnóstico con la medicación que le indicaron: puede ser más de una.</p>
+          </div>
+          <button type="button" class="btn btn-secundario btn-sm shrink-0" data-agregar-enf>${icono('add')}Agregar</button>
         </div>
-        <div class="flex flex-wrap gap-2">${PLANTILLAS_MED.map((p, i) => `<button type="button" class="sugerencia" data-plantilla="${i}">${icono('add', '', 14)} ${p.texto}</button>`).join('')}</div>
         ${
-          st.medicaciones.length
-            ? st.medicaciones
+          st.enfermedades.length
+            ? st.enfermedades
                 .map(
-                  (md, i) => `<div class="panel-suave p-4 flex flex-col gap-3">
+                  (en, i) => `<div class="panel-suave p-3 sm:p-4 flex flex-col gap-3">
               <div class="flex items-center justify-between gap-2">
-                <span class="etiqueta">Medicación ${i + 1}</span>
-                <button type="button" class="btn btn-fantasma btn-sm btn-icono" data-quitar-med="${i}" aria-label="Quitar medicación ${i + 1}">${icono('delete')}</button>
+                <span class="etiqueta">Enfermedad ${i + 1}</span>
+                <button type="button" class="btn btn-fantasma btn-sm btn-icono" data-quitar-enf="${i}" aria-label="Quitar enfermedad ${i + 1}">${icono('delete')}</button>
               </div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                ${htmlCampo({ nombre: `med-tipo-${i}`, etiqueta: 'Tipo', tipo: 'select', opciones: OPC_TIPO_MED, attrs: `data-med="${i}" data-campo="tipo"` }, md.tipo)}
-                ${htmlCampo({ nombre: `med-nombre-${i}`, etiqueta: 'Nombre', requerido: true, placeholder: 'Ej.: Bravecto, Nobivac', attrs: `data-med="${i}" data-campo="nombre" maxlength="160"` }, md.nombre)}
-                ${htmlCampo({ nombre: `med-dosis-${i}`, etiqueta: 'Dosis', placeholder: 'Ej.: 1 comprimido, 1 pipeta', attrs: `data-med="${i}" data-campo="dosis" maxlength="120"` }, md.dosis)}
-                <div class="campo">
-                  <label for="f-med-frec-${i}">Cada cuánto</label>
-                  <div class="flex gap-2">
-                    <input id="f-med-frec-${i}" type="number" min="1" max="999" step="1" inputmode="numeric" class="entrada w-24" value="${esc(md.frecuencia_valor)}" data-med="${i}" data-campo="frecuencia_valor" aria-label="Cantidad">
-                    <select class="entrada flex-1" data-med="${i}" data-campo="frecuencia_unidad" aria-label="Unidad">${OPC_UNIDAD.map(([v, t]) => `<option value="${v}" ${v === md.frecuencia_unidad ? 'selected' : ''}>${t}</option>`).join('')}</select>
-                  </div>
-                </div>
-                ${htmlCampo({ nombre: `med-fecha-${i}`, etiqueta: 'Última aplicación', tipo: 'date', requerido: true, attrs: `data-med="${i}" data-campo="fecha_aplicacion" max="${Fechas.hoyISO()}"` }, md.fecha_aplicacion)}
-                <p class="sm:self-end flex items-start gap-1.5 text-body-sm text-on-surface-variant pb-2" data-prox="${i}">${textoProxima(md)}</p>
+              <div class="grid grid-cols-1 sm:grid-cols-[1fr,8.5rem,10rem] gap-3 sm:items-end">
+                ${htmlCampo({ nombre: `enf-nombre-${i}`, etiqueta: 'Cuál', requerido: true, placeholder: 'Ej.: Otitis, Dermatitis', attrs: `data-enf="${i}" data-campo="nombre" maxlength="160"` }, en.nombre)}
+                ${htmlCampo({ nombre: `enf-estado-${i}`, etiqueta: 'Estado', tipo: 'select', opciones: OPC_ESTADO_ENF, attrs: `data-enf="${i}" data-campo="estado"` }, en.estado)}
+                ${htmlCampo({ nombre: `enf-fecha-${i}`, etiqueta: 'Diagnóstico', tipo: 'date', attrs: `data-enf="${i}" data-campo="fecha_diagnostico" max="${Fechas.hoyISO()}"` }, en.fecha_diagnostico)}
               </div>
+              <div data-meds-enf="${i}"></div>
             </div>`
                 )
                 .join('')
-            : '<p class="text-body-md text-on-surface-variant">Sin medicación cargada. Si no toma nada, seguí al paso siguiente.</p>'
+            : '<p class="text-body-md text-on-surface-variant">Ninguna cargada. Si no tiene, seguí al paso siguiente.</p>'
         }`;
     }
 
-    // ---- paso 4: confirmar
+    // ---- paso 4: el resto de la medicación y su frecuencia
+    function pasoMedicacion() {
+      const yaCargadas = st.intervenciones.concat(st.enfermedades).some((r) => r.medicaciones.length);
+      return `<div>
+          <p class="rotulo">${yaCargadas ? '¿Toma alguna otra medicación, antiparasitario o vacuna?' : '¿Toma alguna medicación, antiparasitario o vacuna?'}</p>
+          <p class="ayuda mt-1">Contanos cada cuánto se aplica: calculamos la próxima dosis y te avisamos por correo antes.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">${PLANTILLAS_MED.map((p, i) => `<button type="button" class="sugerencia" data-plantilla="${i}">${icono('add', '', 14)} ${p.texto}</button>`).join('')}</div>
+        <div data-meds-general></div>`;
+    }
+
+    // ---- paso 5: confirmar
     function intervencionesFinales() {
       const lista = [];
-      if (st.castrado === 'si') lista.push({ tipo: 'castracion', nombre: 'Castración', fecha: st.fechaCastracion });
+      if (st.castrado === 'si') lista.push({ tipo: 'castracion', nombre: 'Castración', fecha: st.fechaCastracion, medicaciones: [] });
       return lista.concat(st.intervenciones);
     }
+
+    function lineaMedicacion(md) {
+      const frec = Fechas.describirFrecuencia(md.frecuencia_valor, md.frecuencia_unidad);
+      const prox = Fechas.sumarFrecuencia(md.fecha_aplicacion, md.frecuencia_valor, md.frecuencia_unidad);
+      return `<li class="flex items-start gap-2 text-body-md">${icono(ICONO_TIPO[md.tipo] || 'medication', 'text-on-surface-variant mt-0.5', 18)}
+        <span><span class="font-medium">${esc(md.nombre)}</span> <span class="text-on-surface-variant">· ${tipoLegible(md.tipo)}${md.dosis ? ` · ${esc(md.dosis)}` : ''}${frec ? ` · ${frec}` : ''}</span>
+        <span class="block text-body-sm text-on-surface-variant">Última: ${fecha(md.fecha_aplicacion)}${prox ? ` · Próxima: ${fecha(prox)}` : ''}</span></span></li>`;
+    }
+
+    // La medicación de una intervención o enfermedad, debajo de ella y con sangría.
+    const medicacionDe = (r) =>
+      r.medicaciones.length ? `<ul class="flex flex-col gap-2 mt-2 pl-6">${r.medicaciones.map(lineaMedicacion).join('')}</ul>` : '';
 
     function pasoConfirmar() {
       const d = st.datos;
@@ -484,23 +499,23 @@
           <p class="etiqueta mb-2">Intervenciones</p>
           ${
             ints.length
-              ? `<ul class="flex flex-col gap-1.5">${ints.map((it) => `<li class="flex items-center gap-2 text-body-md">${icono(ICONO_TIPO[it.tipo] || 'medical_services', 'text-on-surface-variant', 18)}${esc(it.nombre)}<span class="text-on-surface-variant">· ${it.fecha ? fecha(it.fecha) : 'sin fecha'}</span></li>`).join('')}</ul>`
+              ? `<ul class="flex flex-col gap-2">${ints.map((it) => `<li><span class="flex items-center gap-2 text-body-md">${icono(ICONO_TIPO[it.tipo] || 'medical_services', 'text-on-surface-variant', 18)}${esc(it.nombre)}<span class="text-on-surface-variant">· ${it.fecha ? fecha(it.fecha) : 'sin fecha'}</span></span>${medicacionDe(it)}</li>`).join('')}</ul>`
               : `<p class="text-body-md text-on-surface-variant">${st.castrado === 'no' ? 'No está castrado/a y no tuvo intervenciones.' : 'Ninguna.'}</p>`
           }
         </div>
         <div>
-          <p class="etiqueta mb-2">Medicación</p>
+          <p class="etiqueta mb-2">Enfermedades</p>
+          ${
+            st.enfermedades.length
+              ? `<ul class="flex flex-col gap-2">${st.enfermedades.map((en) => `<li><span class="flex items-center gap-2 text-body-md flex-wrap">${icono('stethoscope', 'text-on-surface-variant', 18)}${esc(en.nombre)}<span class="text-on-surface-variant">· ${tipoLegible(en.estado)}${en.fecha_diagnostico ? ` · desde ${fecha(en.fecha_diagnostico)}` : ''}</span></span>${medicacionDe(en)}</li>`).join('')}</ul>`
+              : '<p class="text-body-md text-on-surface-variant">Ninguna.</p>'
+          }
+        </div>
+        <div>
+          <p class="etiqueta mb-2">${ints.concat(st.enfermedades).some((r) => r.medicaciones.length) ? 'Otra medicación' : 'Medicación'}</p>
           ${
             st.medicaciones.length
-              ? `<ul class="flex flex-col gap-2">${st.medicaciones
-                  .map((md) => {
-                    const frec = Fechas.describirFrecuencia(md.frecuencia_valor, md.frecuencia_unidad);
-                    const prox = Fechas.sumarFrecuencia(md.fecha_aplicacion, md.frecuencia_valor, md.frecuencia_unidad);
-                    return `<li class="flex items-start gap-2 text-body-md">${icono(ICONO_TIPO[md.tipo] || 'medication', 'text-on-surface-variant mt-0.5', 18)}
-                      <span><span class="font-medium">${esc(md.nombre)}</span> <span class="text-on-surface-variant">· ${tipoLegible(md.tipo)}${md.dosis ? ` · ${esc(md.dosis)}` : ''}${frec ? ` · ${frec}` : ''}</span>
-                      <span class="block text-body-sm text-on-surface-variant">Última: ${fecha(md.fecha_aplicacion)}${prox ? ` · Próxima: ${fecha(prox)}` : ''}</span></span></li>`;
-                  })
-                  .join('')}</ul>`
+              ? `<ul class="flex flex-col gap-2">${st.medicaciones.map(lineaMedicacion).join('')}</ul>`
               : '<p class="text-body-md text-on-surface-variant">No toma medicación.</p>'
           }
         </div>`;
@@ -548,7 +563,7 @@
       const agregarInt = form.querySelector('[data-agregar-int]');
       if (agregarInt) {
         agregarInt.addEventListener('click', () => {
-          st.intervenciones.push({ tipo: 'cirugia', nombre: '', fecha: '' });
+          st.intervenciones.push({ tipo: 'cirugia', nombre: '', fecha: '', medicaciones: [] });
           pintar();
         });
       }
@@ -562,35 +577,48 @@
         el.addEventListener('input', () => (st.intervenciones[el.dataset.int][el.dataset.campo] = el.value))
       );
 
-      form.querySelectorAll('[data-plantilla]').forEach((b) =>
-        b.addEventListener('click', () => {
-          const { texto, ...p } = PLANTILLAS_MED[b.dataset.plantilla];
-          st.medicaciones.push({ ...p, dosis: '', fecha_aplicacion: Fechas.hoyISO() });
+      form.querySelectorAll('[data-meds-int]').forEach((el) =>
+        UI.editorMedicaciones(el, st.intervenciones[el.dataset.medsInt].medicaciones, MED_ASOCIADA)
+      );
+
+      const agregarEnf = form.querySelector('[data-agregar-enf]');
+      if (agregarEnf) {
+        agregarEnf.addEventListener('click', () => {
+          st.enfermedades.push({ nombre: '', estado: 'activa', fecha_diagnostico: '', medicaciones: [] });
           pintar();
-          // El nombre de la plantilla queda seleccionado: al escribir se reemplaza.
-          const nuevo = raiz.querySelector(`[data-med="${st.medicaciones.length - 1}"][data-campo="nombre"]`);
-          if (nuevo) {
-            nuevo.focus();
-            nuevo.select();
-          }
+          const nueva = raiz.querySelector(`[data-enf="${st.enfermedades.length - 1}"][data-campo="nombre"]`);
+          if (nueva) nueva.focus();
+        });
+      }
+      form.querySelectorAll('[data-quitar-enf]').forEach((b) =>
+        b.addEventListener('click', () => {
+          st.enfermedades.splice(Number(b.dataset.quitarEnf), 1);
+          pintar();
         })
       );
-      form.querySelectorAll('[data-quitar-med]').forEach((b) =>
-        b.addEventListener('click', () => {
-          st.medicaciones.splice(Number(b.dataset.quitarMed), 1);
-          pintar();
-        })
-      );
-      form.querySelectorAll('[data-med]').forEach((el) => {
-        const actualizar = () => {
-          const i = el.dataset.med;
-          st.medicaciones[i][el.dataset.campo] = el.value;
-          const prox = form.querySelector(`[data-prox="${i}"]`);
-          if (prox) prox.innerHTML = textoProxima(st.medicaciones[i]);
-        };
-        el.addEventListener('input', actualizar);
-        el.addEventListener('change', actualizar);
+      form.querySelectorAll('[data-enf]').forEach((el) => {
+        const guardar = () => (st.enfermedades[el.dataset.enf][el.dataset.campo] = el.value);
+        el.addEventListener('input', guardar);
+        el.addEventListener('change', guardar);
       });
+      form.querySelectorAll('[data-meds-enf]').forEach((el) =>
+        UI.editorMedicaciones(el, st.enfermedades[el.dataset.medsEnf].medicaciones, MED_ASOCIADA)
+      );
+
+      const general = form.querySelector('[data-meds-general]');
+      if (general) {
+        // Sin botón propio: se agrega desde las plantillas (la última es "Otra medicación").
+        const editor = UI.editorMedicaciones(general, st.medicaciones, {
+          agregar: null,
+          vacio: 'Sin medicación cargada. Si no toma nada, seguí al paso siguiente.',
+        });
+        form.querySelectorAll('[data-plantilla]').forEach((b) =>
+          b.addEventListener('click', () => {
+            const { texto, ...p } = PLANTILLAS_MED[b.dataset.plantilla];
+            editor.sumar(p); // el nombre de la plantilla queda seleccionado: al escribir se reemplaza
+          })
+        );
+      }
     }
 
     function validar(form) {
@@ -599,18 +627,24 @@
         if (!st.datos.tipo_animal.trim()) return 'Falta el tipo de animal.';
       }
       if (st.paso === 1) {
-        const i = st.intervenciones.findIndex((it) => !it.nombre.trim());
-        if (i >= 0) return `Intervención ${i + 1}: escribí cuál fue o quitala.`;
+        for (let i = 0; i < st.intervenciones.length; i++) {
+          const it = st.intervenciones[i];
+          if (!it.nombre.trim()) return `Intervención ${i + 1}: escribí cuál fue o quitala.`;
+          const p = UI.validarMedicaciones(it.medicaciones, `Intervención ${i + 1}, medicación`);
+          if (p) return p;
+        }
       }
       if (st.paso === 2) {
-        for (let i = 0; i < st.medicaciones.length; i++) {
-          const md = st.medicaciones[i];
-          if (!md.nombre.trim()) return `Medicación ${i + 1}: falta el nombre.`;
-          if (!md.fecha_aplicacion) return `Medicación ${i + 1}: falta la última aplicación.`;
-          if (md.frecuencia_valor && !(Number(md.frecuencia_valor) >= 1 && Number.isInteger(Number(md.frecuencia_valor)))) {
-            return `Medicación ${i + 1}: "cada cuánto" tiene que ser un número entero.`;
-          }
+        for (let i = 0; i < st.enfermedades.length; i++) {
+          const en = st.enfermedades[i];
+          if (!en.nombre.trim()) return `Enfermedad ${i + 1}: escribí cuál es o quitala.`;
+          const p = UI.validarMedicaciones(en.medicaciones, `Enfermedad ${i + 1}, medicación`);
+          if (p) return p;
         }
+      }
+      if (st.paso === 3) {
+        const p = UI.validarMedicaciones(st.medicaciones);
+        if (p) return p;
       }
       return form.checkValidity() ? null : 'Revisá los datos marcados.';
     }
@@ -618,18 +652,17 @@
     async function avanzar(form) {
       const problema = validar(form);
       if (problema) return error(form, problema);
-      if (st.paso < 3) return irA(st.paso + 1);
+      if (st.paso < ULTIMO) return irA(st.paso + 1);
 
       const boton = form.querySelector('[type=submit]');
       boton.disabled = true;
       try {
+        const conMedicacion = ({ medicaciones, ...r }) => ({ ...r, medicaciones: UI.medicacionesParaEnviar(medicaciones) });
         const cuerpo = {
           ...st.datos,
-          intervenciones: intervencionesFinales(),
-          medicaciones: st.medicaciones.map((md) => ({
-            ...md,
-            frecuencia_unidad: md.frecuencia_valor ? md.frecuencia_unidad : '',
-          })),
+          intervenciones: intervencionesFinales().map(conMedicacion),
+          enfermedades: st.enfermedades.map(conMedicacion),
+          medicaciones: UI.medicacionesParaEnviar(st.medicaciones),
         };
         const { id } = await api('/api/mascotas', { metodo: 'POST', cuerpo });
         Estado.mascotas = null;
@@ -651,6 +684,13 @@
 
   // ============================================================ MEDICACIÓN Y VACUNAS
   const FILTROS = [['', 'Todas'], ['antiparasitario', 'Antiparasitarios'], ['vacuna', 'Vacunas'], ['tratamiento', 'Tratamientos'], ['otro', 'Otras']];
+
+  // Dosis y, si se indicó para una enfermedad o intervención, para cuál.
+  function detalleMed(md) {
+    const para = md.enfermedad || md.intervencion;
+    const partes = [esc(md.dosis), para ? `Para ${esc(para)}` : ''].filter(Boolean);
+    return partes.length ? `<span class="block text-body-sm text-on-surface-variant">${partes.join(' · ')}</span>` : '';
+  }
 
   async function vistaMedicacion(params, vigente) {
     const tipo = FILTROS.some(([v]) => v === params.get('tipo')) ? params.get('tipo') : '';
@@ -679,7 +719,7 @@
                 .map(
                   (md, i) => `<tr>
                   <td data-etiqueta="Mascota"><a class="font-medium hover:underline" href="/historial.html?id=${md.mascota_id}">${esc(md.mascota)}</a></td>
-                  <td data-etiqueta="Medicación"><span><span class="block">${esc(md.nombre)}</span>${md.dosis ? `<span class="block text-body-sm text-on-surface-variant">${esc(md.dosis)}</span>` : ''}</span></td>
+                  <td data-etiqueta="Medicación"><span><span class="block">${esc(md.nombre)}</span>${detalleMed(md)}</span></td>
                   <td data-etiqueta="Tipo" class="hidden md:table-cell"><span class="flex items-center gap-1.5">${icono(ICONO_TIPO[md.tipo] || 'medication', 'text-on-surface-variant', 18)}${tipoLegible(md.tipo)}</span></td>
                   <td data-etiqueta="Frecuencia" class="hidden xl:table-cell">${Fechas.describirFrecuencia(md.frecuencia_valor, md.frecuencia_unidad) || '<span class="text-on-surface-variant">Sin frecuencia</span>'}</td>
                   <td data-etiqueta="Última" class="hidden md:table-cell num">${fecha(md.fecha_aplicacion)}</td>

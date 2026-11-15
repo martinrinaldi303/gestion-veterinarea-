@@ -69,6 +69,8 @@ CREATE TABLE IF NOT EXISTS enfermedades (
 CREATE TABLE IF NOT EXISTS medicaciones (
   id INT AUTO_INCREMENT PRIMARY KEY,
   mascota_id INT NOT NULL,
+  enfermedad_id INT NULL,                  -- para qué se indicó: una enfermedad de la ficha...
+  intervencion_id INT NULL,                -- ...o una intervención (como mucho una de las dos)
   tipo VARCHAR(40) NOT NULL DEFAULT 'antiparasitario', -- antiparasitario / vacuna / tratamiento / otro
   nombre VARCHAR(160) NOT NULL,
   fecha_aplicacion DATE NOT NULL,          -- última vez que se aplicó

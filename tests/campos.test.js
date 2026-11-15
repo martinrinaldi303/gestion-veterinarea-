@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { procesarCampos } = require('../lib/campos');
-const { SPEC, prepararMedicacion } = require('../lib/modelos');
+const { procesarCampos, procesarLista } = require('../lib/campos');
+const { SPEC, prepararMedicacion, medicacionAnidada, conMedicaciones } = require('../lib/modelos');
 
 test('alta: valida obligatorios y convierte números', () => {
   const d = procesarCampos(SPEC.mascota, { nombre: ' Rocky ', tipo_animal: 'Perro', peso_kg: '12,5' });
@@ -50,4 +50,52 @@ test('medicación: frecuencia incompleta o próxima anterior a la aplicación =>
     () => prepararMedicacion({ nombre: 'X', fecha_aplicacion: '2026-10-15', proxima_fecha: '2026-10-01' }),
     /anterior/
   );
+});
+
+test('medicación: se asocia a una enfermedad o a una intervención, no a las dos', () => {
+  const base = { nombre: 'Otomax', fecha_aplicacion: '2026-11-01' };
+  const d = prepararMedicacion(procesarCampos(SPEC.medicacion, { ...base, enfermedad_id: '3', intervencion_id: '' }));
+  assert.equal(d.enfermedad_id, 3);
+  assert.equal(d.intervencion_id, null);
+  assert.throws(() => prepararMedicacion({ ...base, enfermedad_id: 3, intervencion_id: 4 }), /no a las dos/);
+  // En una edición se mira contra lo que ya tenía guardado.
+  assert.throws(() => prepararMedicacion({ intervencion_id: 4 }, { ...base, enfermedad_id: 3 }), /no a las dos/);
+  assert.doesNotThrow(() => prepararMedicacion({ enfermedad_id: null, intervencion_id: 4 }, { ...base, enfermedad_id: 3 }));
+});
+
+test('medicación dentro de otro registro: el vínculo nunca lo pone el cliente', () => {
+  const d = medicacionAnidada({ nombre: 'Meloxicam', fecha_aplicacion: '2026-11-01', enfermedad_id: 99, intervencion_id: 98 });
+  assert.equal('enfermedad_id' in d, false);
+  assert.equal('intervencion_id' in d, false);
+  assert.equal(d.nombre, 'Meloxicam');
+});
+
+test('enfermedad con varias medicaciones: valida todo e indica cuál falló', () => {
+  const procesar = conMedicaciones(SPEC.enfermedad);
+  const { datos, medicaciones } = procesar({
+    nombre: 'Otitis',
+    medicaciones: [
+      { tipo: 'tratamiento', nombre: 'Otomax', fecha_aplicacion: '2026-11-01', frecuencia_valor: '1', frecuencia_unidad: 'dias' },
+      { tipo: 'tratamiento', nombre: 'Limpiador ótico', fecha_aplicacion: '2026-11-01' },
+    ],
+  });
+  assert.equal(datos.nombre, 'Otitis');
+  assert.equal(medicaciones.length, 2);
+  assert.equal(medicaciones[0].proxima_fecha, '2026-11-02');
+  assert.deepEqual(procesar({ nombre: 'Otitis' }).medicaciones, []);
+
+  // Sola (POST de la ficha): "Medicación 2: ..."
+  assert.throws(
+    () => procesar({ nombre: 'Otitis', medicaciones: [{ nombre: 'A', fecha_aplicacion: '2026-11-01' }, { nombre: '' }] }),
+    /^Error: Medicación 2: Falta completar: Nombre del medicamento\.$/
+  );
+  // Dentro del alta: "Enfermedad 1, medicación 2: ..." (sin repetir el prefijo)
+  assert.throws(
+    () =>
+      procesarLista([{ nombre: 'Otitis', medicaciones: [{ nombre: 'A', fecha_aplicacion: '2026-11-01' }, { nombre: '' }] }], 'Enfermedad', procesar),
+    (e) => e.status === 400 && e.message === 'Enfermedad 1, medicación 2: Falta completar: Nombre del medicamento.'
+  );
+  assert.throws(() => procesarLista([{ nombre: '' }], 'Intervención', conMedicaciones(SPEC.intervencion)), /^Error: Intervención 1: Falta completar/);
+  assert.throws(() => procesar({ nombre: 'Otitis', medicaciones: 'muchas' }), /Medicación: formato inválido/);
+  assert.throws(() => procesarLista(new Array(31).fill({}), 'Enfermedad', procesar), /demasiados/);
 });

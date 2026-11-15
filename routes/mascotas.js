@@ -1,8 +1,8 @@
 const express = require('express');
 const pool = require('../db/pool');
 const { requireAuth } = require('../middleware/auth');
-const { SPEC, prepararMedicacion } = require('../lib/modelos');
-const { procesarCampos, errorValidacion } = require('../lib/campos');
+const { SPEC, medicacionAnidada, conMedicaciones } = require('../lib/modelos');
+const { procesarCampos, procesarLista } = require('../lib/campos');
 const {
   noEncontrado,
   idValido,
@@ -10,6 +10,8 @@ const {
   mascotaDe,
   insertar,
   actualizar,
+  insertarMedicacion,
+  insertarRegistro,
   sincronizarPeso,
 } = require('../lib/db');
 const { hoyISO } = require('../services/fechas');
@@ -29,22 +31,6 @@ async function cargar(req) {
   const m = id && (await mascotaDe(pool, req.user.id, id));
   if (!m) throw noEncontrado('Mascota no encontrada');
   return m;
-}
-
-// Valida una lista de sub-registros del alta e indica cuál falló ("Medicación 2: ...").
-function validarLista(lista, etiqueta, spec, preparar) {
-  if (lista === undefined) return [];
-  if (!Array.isArray(lista)) throw errorValidacion(`${etiqueta}: formato inválido.`);
-  if (lista.length > 30) throw errorValidacion(`${etiqueta}: demasiados registros.`);
-  return lista.map((item, i) => {
-    try {
-      const datos = procesarCampos(spec, item);
-      return preparar ? preparar(datos) : datos;
-    } catch (e) {
-      e.message = `${etiqueta} ${i + 1}: ${e.message}`;
-      throw e;
-    }
-  });
 }
 
 // Lista de mascotas con resumen (próxima dosis, cantidad de medicaciones/enfermedades)
@@ -106,18 +92,15 @@ router.get('/mascotas/:id', async (req, res, next) => {
   }
 });
 
-// Alta guiada: mascota + intervenciones + medicaciones (con frecuencia) en UNA transacción.
+// Alta guiada en UNA transacción: mascota + intervenciones + enfermedades (cada una con las
+// medicaciones que se le indicaron) + el resto de la medicación. Se valida todo antes.
 router.post('/mascotas', async (req, res, next) => {
   try {
     const datos = procesarCampos(SPEC.mascota, req.body);
     delete datos.fecha_deceso; // un alta nunca nace dada de baja
-    const intervenciones = validarLista(req.body.intervenciones, 'Intervención', SPEC.intervencion);
-    const medicaciones = validarLista(
-      req.body.medicaciones,
-      'Medicación',
-      SPEC.medicacion,
-      prepararMedicacion
-    );
+    const intervenciones = procesarLista(req.body.intervenciones, 'Intervención', conMedicaciones(SPEC.intervencion));
+    const enfermedades = procesarLista(req.body.enfermedades, 'Enfermedad', conMedicaciones(SPEC.enfermedad));
+    const medicaciones = procesarLista(req.body.medicaciones, 'Medicación', medicacionAnidada);
 
     const id = await enTransaccion(async (conn) => {
       const [r] = await insertar(conn, 'mascotas', { usuario_id: req.user.id, ...datos });
@@ -126,11 +109,13 @@ router.post('/mascotas', async (req, res, next) => {
         await insertar(conn, 'pesos', { mascota_id: mascotaId, fecha: hoyISO(), peso_kg: datos.peso_kg });
       }
       for (const it of intervenciones) {
-        await insertar(conn, 'intervenciones', { mascota_id: mascotaId, ...it });
+        await insertarRegistro(conn, 'intervenciones', mascotaId, it.datos, it.medicaciones);
+      }
+      for (const en of enfermedades) {
+        await insertarRegistro(conn, 'enfermedades', mascotaId, en.datos, en.medicaciones);
       }
       for (const md of medicaciones) {
-        const [rm] = await insertar(conn, 'medicaciones', { mascota_id: mascotaId, ...md });
-        await insertar(conn, 'dosis_aplicadas', { medicacion_id: rm.insertId, fecha: md.fecha_aplicacion });
+        await insertarMedicacion(conn, { mascota_id: mascotaId, ...md });
       }
       return mascotaId;
     });

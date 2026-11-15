@@ -6,10 +6,12 @@ ingreso con **Google**, un **dashboard** y un **asistente** que responde con gr�
 
 ## Qué hace
 
-- **Alta guiada en 4 pasos**: datos (con foto), intervenciones (pregunta si está castrado/a y
-  otras cirugías), medicación (qué toma y **cada cuánto**) y confirmación.
+- **Alta guiada en 5 pasos**: datos (con foto), intervenciones (pregunta si está castrado/a y
+  otras cirugías), enfermedades, medicación (qué toma y **cada cuánto**) y confirmación. Cada
+  intervención y cada enfermedad puede llevar **varias medicaciones** (lo que se le indicó).
 - **Historial sanitario** de cada mascota (diseño de Google Stitch): enfermedades, medicación,
-  intervenciones, evolución de peso, próximas dosis y últimas dosis aplicadas.
+  intervenciones, evolución de peso, próximas dosis y últimas dosis aplicadas. Cada enfermedad e
+  intervención muestra su medicación, y se le pueden sumar más desde su tarjeta.
 - **Carnet de vacunación**: vacunas con su vencimiento, dosis aplicadas, carnet escaneado (foto o
   PDF) y versión para imprimir.
 - **Registrar dosis**: un botón y la próxima se programa sola según la frecuencia.

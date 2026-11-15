@@ -36,6 +36,19 @@
   const deBaja = () => !F.mascota.activo || Boolean(F.mascota.fecha_deceso);
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
 
+  // Medicación asociada a una enfermedad o intervención (col: enfermedad_id | intervencion_id).
+  const COL_VINCULO = { enfermedades: 'enfermedad_id', intervenciones: 'intervencion_id' };
+  const medicacionesDe = (tabla, rid) => F.medicaciones.filter((md) => md[COL_VINCULO[tabla]] === rid);
+
+  // Para qué se indicó una medicación, si esa enfermedad o intervención sigue en la ficha.
+  function paraQue(md) {
+    const e = md.enfermedad_id && F.enfermedades.find((r) => r.id === md.enfermedad_id);
+    if (e) return { nombre: e.nombre, valor: `enfermedades:${e.id}` };
+    const i = md.intervencion_id && F.intervenciones.find((r) => r.id === md.intervencion_id);
+    if (i) return { nombre: i.nombre, valor: `intervenciones:${i.id}` };
+    return null;
+  }
+
   // ------------------------------------------------------------ carga
   async function cargar() {
     try {
@@ -225,6 +238,38 @@
 
   const vacio = (texto) => `<p class="text-body-md text-on-surface-variant">${texto}</p>`;
 
+  function filaAsociada(md) {
+    const frec = Fechas.describirFrecuencia(md.frecuencia_valor, md.frecuencia_unidad);
+    const detalle = [tipoLegible(md.tipo), esc(md.dosis), frec].filter(Boolean).join(' · ');
+    return `<li class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 py-2.5 rounded-lg bg-surface-container-lowest">
+      <div class="flex items-start gap-2.5 min-w-0">
+        ${icono(ICONO_TIPO[md.tipo] || 'medication', 'text-primary mt-0.5', 18)}
+        <div class="min-w-0"><p class="text-label-md break-words">${esc(md.nombre)}</p>
+        <p class="text-body-sm text-on-surface-variant">${detalle}</p></div>
+      </div>
+      <div class="flex items-center justify-between sm:justify-end gap-2 flex-wrap pl-7 sm:pl-0">
+        <span class="flex items-center gap-2">${md.proxima_fecha ? `<span class="text-body-sm num">${fecha(md.proxima_fecha)}</span>` : ''}${insigniaDosis(md.proxima_fecha)}</span>
+        <span class="flex items-center gap-0.5 no-imprimir">
+          ${deBaja() ? '' : `<button type="button" class="btn btn-secundario btn-sm" data-aplicar="${md.id}" title="Registrar dosis aplicada" aria-label="Registrar dosis de ${esc(md.nombre)}">${icono('check')}<span class="sm:hidden xl:inline">Registrar</span></button>`}
+          ${accionesRegistro('medicaciones', md.id, md.nombre)}
+        </span>
+      </div>
+    </li>`;
+  }
+
+  // La medicación que se indicó para una enfermedad o intervención (puede ser más de una).
+  function medicacionAsociada(tabla, reg) {
+    const lista = medicacionesDe(tabla, reg.id);
+    const titulo = lista.length ? `Medicación (${lista.length})` : 'Sin medicación asociada';
+    return `<div class="flex flex-col gap-2 pt-3 mt-1 border-t border-borde">
+      <div class="flex items-center justify-between gap-2">
+        <p class="etiqueta">${titulo}</p>
+        <button type="button" class="btn btn-fantasma btn-sm no-imprimir" data-agregar-med="${tabla}:${reg.id}" aria-label="Agregar medicación para ${esc(reg.nombre)}">${icono('add')}Agregar medicación</button>
+      </div>
+      ${lista.length ? `<ul class="flex flex-col gap-2">${lista.map(filaAsociada).join('')}</ul>` : ''}
+    </div>`;
+  }
+
   function secEnfermedades() {
     const ESTADO = {
       activa: ['Activa', 'aviso', 'monitor_heart'],
@@ -244,11 +289,12 @@
                 </div>
               </div>
               ${r.notas ? `<p class="text-body-md whitespace-pre-line">${esc(r.notas)}</p>` : ''}
+              ${medicacionAsociada('enfermedades', r)}
             </article>`;
           })
           .join('')}</div>`
       : vacio('No hay enfermedades registradas.');
-    return seccion('enfermedades', 'stethoscope', 'Enfermedades registradas', 'Diagnósticos y su seguimiento', botonAgregar('enfermedades', 'Agregar diagnóstico'), cuerpo);
+    return seccion('enfermedades', 'stethoscope', 'Enfermedades registradas', 'Diagnósticos, su seguimiento y su medicación', botonAgregar('enfermedades', 'Agregar diagnóstico'), cuerpo);
   }
 
   function estadoAviso(md) {
@@ -264,12 +310,13 @@
 
   function tarjetaMedicacion(md) {
     const frec = Fechas.describirFrecuencia(md.frecuencia_valor, md.frecuencia_unidad);
+    const para = paraQue(md);
     return `<article class="panel-suave p-4 rounded-xl flex flex-col gap-3">
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div class="flex items-center gap-3 min-w-0">
           <div class="w-10 h-10 rounded-lg bg-primary/10 text-primary grid place-items-center shrink-0">${icono(ICONO_TIPO[md.tipo] || 'medication', '', 22)}</div>
           <div class="min-w-0"><h3 class="text-headline-md break-words">${esc(md.nombre)}</h3>
-          <p class="text-body-sm text-on-surface-variant">${tipoLegible(md.tipo)}</p></div>
+          <p class="text-body-sm text-on-surface-variant">${tipoLegible(md.tipo)}${para ? ` · Para ${esc(para.nombre)}` : ''}</p></div>
         </div>
         <div class="flex items-center gap-2 no-imprimir">
           ${deBaja() ? '' : `<button type="button" class="btn btn-primario btn-sm" data-aplicar="${md.id}">${icono('check')}Registrar dosis</button>`}
@@ -381,6 +428,7 @@
                 <div class="flex items-center gap-2 shrink-0">${insignia(`${tipoLegible(r.tipo)} · ${r.fecha ? fecha(r.fecha) : 'sin fecha'}`, 'neutra')}${accionesRegistro('intervenciones', r.id, r.nombre)}</div>
               </div>
               ${r.notas ? `<p class="text-body-md whitespace-pre-line">${esc(r.notas)}</p>` : ''}
+              ${medicacionAsociada('intervenciones', r)}
             </article>`
           )
           .join('')}</div>`
@@ -510,21 +558,38 @@
     });
   }
 
-  function formMedicacion(reg, tipoInicial) {
+  // vinculo: 'enfermedades:ID' o 'intervenciones:ID' para cargarla ya asociada (desde su tarjeta).
+  function formMedicacion(reg, tipoInicial, vinculo) {
     const esVacuna = (reg ? reg.tipo : tipoInicial) === 'vacuna';
-    const r = reg || { tipo: tipoInicial || 'antiparasitario', fecha_aplicacion: Fechas.hoyISO(), frecuencia_unidad: esVacuna ? 'anios' : '' };
+    const r = reg
+      ? { ...reg, vinculo: (paraQue(reg) || { valor: '' }).valor }
+      : { tipo: tipoInicial || 'antiparasitario', fecha_aplicacion: Fechas.hoyISO(), frecuencia_unidad: esVacuna ? 'anios' : '', vinculo: vinculo || '' };
     const calcular = (v) => Fechas.sumarFrecuencia(v.fecha_aplicacion, v.frecuencia_valor, v.frecuencia_unidad);
+
+    // A qué enfermedad o intervención se asocia (si hay alguna; a una vacuna, sólo si ya lo estaba).
+    const opcVinculo = [
+      ['', 'Ninguna (uso general)'],
+      ...F.enfermedades.map((e) => [`enfermedades:${e.id}`, `Enfermedad: ${e.nombre}`]),
+      ...F.intervenciones.map((i) => [`intervenciones:${i.id}`, `Intervención: ${i.nombre}`]),
+    ];
+    const conVinculo = opcVinculo.length > 1 && (!esVacuna || r.vinculo);
+    const [tablaV, idV] = (vinculo || '').split(':');
+    const destino = vinculo && buscarRegistro(tablaV, idV);
+
     formularioModal({
-      titulo: reg ? `Editar ${reg.nombre}` : esVacuna ? 'Agregar vacuna' : 'Agregar medicación',
+      titulo: reg ? `Editar ${reg.nombre}` : esVacuna ? 'Agregar vacuna' : destino ? `Agregar medicación para ${destino.nombre}` : 'Agregar medicación',
       subtitulo: 'Con "cada cuánto" la próxima dosis se calcula sola y te avisamos por correo antes.',
       campos: [
         { nombre: 'tipo', etiqueta: 'Tipo', tipo: 'select', opciones: [['antiparasitario', 'Antiparasitario'], ['vacuna', 'Vacuna'], ['tratamiento', 'Tratamiento'], ['otro', 'Otro']] },
-        { nombre: 'nombre', etiqueta: esVacuna ? 'Vacuna' : 'Medicamento', requerido: true, placeholder: esVacuna ? 'Ej.: Antirrábica, Quíntuple' : 'Ej.: Bravecto, Pipeta', attrs: 'maxlength="160"' },
+        { nombre: 'nombre', etiqueta: esVacuna ? 'Vacuna' : 'Medicamento', requerido: true, placeholder: esVacuna ? 'Ej.: Antirrábica, Quíntuple' : r.vinculo ? 'Ej.: Amoxicilina, Meloxicam' : 'Ej.: Bravecto, Pipeta', attrs: 'maxlength="160"' },
         { nombre: 'dosis', etiqueta: 'Dosis', placeholder: 'Ej.: 1 comprimido', attrs: 'maxlength="120"' },
         { nombre: 'fecha_aplicacion', etiqueta: 'Última aplicación', tipo: 'date', requerido: true, attrs: `max="${Fechas.hoyISO()}"` },
         { nombre: 'frecuencia_valor', etiqueta: 'Cada cuánto (cantidad)', tipo: 'number', attrs: 'min="1" max="999" step="1" inputmode="numeric"' },
         { nombre: 'frecuencia_unidad', etiqueta: 'Unidad', tipo: 'select', opciones: OPC_UNIDAD },
         { nombre: 'proxima_fecha', etiqueta: 'Próxima dosis', tipo: 'date', ancho: 'completo', ayuda: 'Se completa sola con la frecuencia. Podés cambiarla a mano.' },
+        ...(conVinculo
+          ? [{ nombre: 'vinculo', etiqueta: 'Asociada a', tipo: 'select', ancho: 'completo', opciones: opcVinculo, ayuda: 'La enfermedad o intervención para la que se indicó.' }]
+          : []),
         { nombre: 'notas', etiqueta: 'Notas', tipo: 'textarea', ancho: 'completo' },
       ],
       valores: r,
@@ -550,6 +615,12 @@
       alEnviar(d) {
         if (!d.frecuencia_valor) d.frecuencia_unidad = '';
         if (d.frecuencia_valor && !d.frecuencia_unidad) throw new Error('Elegí la unidad de "cada cuánto" (días, semanas, meses o años).');
+        if ('vinculo' in d) {
+          const [tabla, rid] = d.vinculo.split(':');
+          d.enfermedad_id = tabla === 'enfermedades' ? rid : '';
+          d.intervencion_id = tabla === 'intervenciones' ? rid : '';
+          delete d.vinculo;
+        }
         return reg
           ? guardar(`/api/medicaciones/${reg.id}`, 'PUT', d, 'Medicación actualizada.')
           : guardar(`/api/mascotas/${id}/medicaciones`, 'POST', d, d.tipo === 'vacuna' ? 'Vacuna agregada al carnet.' : 'Medicación agregada.');
@@ -557,8 +628,35 @@
     });
   }
 
+  // Al cargar una enfermedad o intervención nueva se le pueden sumar varias medicaciones
+  // (van en el mismo pedido y se guardan juntas). Al editarla, la medicación se maneja desde
+  // su tarjeta. Devuelve las opciones extra de formularioModal y lo que hay que mandar.
+  function conMedicaciones(reg, ayuda) {
+    if (reg) return { opciones: {}, cuerpo: (d) => d, mensaje: (m) => m };
+    const lista = [];
+    return {
+      opciones: {
+        ancho: true,
+        extra: `<div class="flex flex-col gap-3 pt-4 border-t border-borde">
+          <div><p class="rotulo">Medicación</p><p class="ayuda mt-1">${ayuda}</p></div>
+          <div data-meds></div>
+        </div>`,
+        alMontar: (form) =>
+          UI.editorMedicaciones(form.querySelector('[data-meds]'), lista, { nueva: { tipo: 'tratamiento' }, anidado: true, placeholder: 'Ej.: Amoxicilina, Meloxicam' }),
+      },
+      cuerpo(d) {
+        const problema = UI.validarMedicaciones(lista);
+        if (problema) throw new Error(problema);
+        return { ...d, medicaciones: UI.medicacionesParaEnviar(lista) };
+      },
+      mensaje: (m) => (lista.length ? `${m.slice(0, -1)} con ${plural(lista.length, 'medicación', 'medicaciones')}.` : m),
+    };
+  }
+
   function formEnfermedad(reg) {
+    const meds = conMedicaciones(reg, 'Lo que le indicaron para esta enfermedad: podés cargar más de una, o ninguna.');
     formularioModal({
+      ...meds.opciones,
       titulo: reg ? `Editar ${reg.nombre}` : 'Agregar diagnóstico',
       campos: [
         { nombre: 'nombre', etiqueta: 'Enfermedad', requerido: true, ancho: 'completo', placeholder: 'Ej.: Otitis, Dermatitis', attrs: 'maxlength="160"' },
@@ -570,12 +668,14 @@
       alEnviar: (d) =>
         reg
           ? guardar(`/api/enfermedades/${reg.id}`, 'PUT', d, 'Diagnóstico actualizado.')
-          : guardar(`/api/mascotas/${id}/enfermedades`, 'POST', d, 'Diagnóstico agregado.'),
+          : guardar(`/api/mascotas/${id}/enfermedades`, 'POST', meds.cuerpo(d), meds.mensaje('Diagnóstico agregado.')),
     });
   }
 
   function formIntervencion(reg) {
+    const meds = conMedicaciones(reg, 'Lo que le indicaron por la intervención (analgésico, antibiótico...): podés cargar más de una, o ninguna.');
     formularioModal({
+      ...meds.opciones,
       titulo: reg ? `Editar ${reg.nombre}` : 'Agregar intervención',
       campos: [
         { nombre: 'tipo', etiqueta: 'Tipo', tipo: 'select', opciones: [['castracion', 'Castración'], ['cirugia', 'Cirugía'], ['otro', 'Otra']] },
@@ -590,11 +690,12 @@
         e.tipo.addEventListener('change', () => {
           if (!e.nombre.value || e.nombre.value === 'Castración') e.nombre.value = e.tipo.value === 'castracion' ? 'Castración' : '';
         });
+        if (meds.opciones.alMontar) meds.opciones.alMontar(form);
       },
       alEnviar: (d) =>
         reg
           ? guardar(`/api/intervenciones/${reg.id}`, 'PUT', d, 'Intervención actualizada.')
-          : guardar(`/api/mascotas/${id}/intervenciones`, 'POST', d, 'Intervención agregada.'),
+          : guardar(`/api/mascotas/${id}/intervenciones`, 'POST', meds.cuerpo(d), meds.mensaje('Intervención agregada.')),
     });
   }
 
@@ -623,9 +724,12 @@
   const NOMBRE_TABLA = { medicaciones: 'esta medicación', enfermedades: 'este diagnóstico', intervenciones: 'esta intervención', pesos: 'este registro de peso' };
 
   async function borrarRegistro(tabla, rid) {
+    const asociadas = COL_VINCULO[tabla] ? medicacionesDe(tabla, Number(rid)).length : 0;
     const ok = await confirmar({
       titulo: 'Eliminar registro',
-      texto: `¿Querés eliminar ${NOMBRE_TABLA[tabla]}? Deja de mostrarse, pero queda guardado en la base.`,
+      texto: `¿Querés eliminar ${NOMBRE_TABLA[tabla]}? Deja de mostrarse, pero queda guardado en la base.${
+        asociadas ? ` ${asociadas === 1 ? 'Su medicación sigue activa' : `Sus ${asociadas} medicaciones siguen activas`} en Medicación: si ya no la toma, eliminala aparte.` : ''
+      }`,
       aceptar: 'Eliminar',
       peligro: true,
     });
@@ -758,6 +862,7 @@
     else if ('editar' in d) formMascota();
     else if ('nuevo' in d) menuNuevo(b);
     else if ('mas' in d) menuMas(b);
+    else if (d.agregarMed) formMedicacion(null, 'tratamiento', d.agregarMed);
     else if (d.agregar) abrirFormulario(d.agregar);
     else if (d.aplicar) {
       const med = buscarRegistro('medicaciones', d.aplicar);

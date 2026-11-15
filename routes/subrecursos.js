@@ -1,7 +1,7 @@
 const express = require('express');
 const pool = require('../db/pool');
 const { requireAuth } = require('../middleware/auth');
-const { SPEC, TIPOS_MEDICACION, prepararMedicacion } = require('../lib/modelos');
+const { SPEC, TIPOS_MEDICACION, prepararMedicacion, conMedicaciones } = require('../lib/modelos');
 const { procesarCampos } = require('../lib/campos');
 const {
   noEncontrado,
@@ -11,6 +11,9 @@ const {
   registroDe,
   insertar,
   actualizar,
+  insertarMedicacion,
+  insertarRegistro,
+  validarVinculo,
   sincronizarPeso,
 } = require('../lib/db');
 const { hoyISO, sumarFrecuencia } = require('../services/fechas');
@@ -24,13 +27,18 @@ const RECURSOS = {
   medicaciones: {
     spec: SPEC.medicacion,
     preparar: prepararMedicacion,
-    // la primera aplicación también queda en el historial de dosis
-    alCrear: (conn, id, datos) =>
-      insertar(conn, 'dosis_aplicadas', { medicacion_id: id, fecha: datos.fecha_aplicacion }),
+    // la primera aplicación también queda en el historial de dosis (insertarMedicacion), y la
+    // enfermedad o intervención a la que se asocia tiene que ser de la misma mascota
+    crear: async (conn, mascotaId, datos) => {
+      await validarVinculo(conn, mascotaId, datos);
+      return insertarMedicacion(conn, { mascota_id: mascotaId, ...datos });
+    },
+    validarEdicion: (db, actual, datos) => validarVinculo(db, actual.mascota_id, datos, actual),
     reiniciarAviso: true, // si cambia la próxima dosis, vuelve a quedar pendiente de mail
   },
-  enfermedades: { spec: SPEC.enfermedad },
-  intervenciones: { spec: SPEC.intervencion },
+  // Se pueden cargar junto con varias medicaciones para ellas (body.medicaciones).
+  enfermedades: { spec: SPEC.enfermedad, conMedicaciones: conMedicaciones(SPEC.enfermedad) },
+  intervenciones: { spec: SPEC.intervencion, conMedicaciones: conMedicaciones(SPEC.intervencion) },
   pesos: { spec: SPEC.peso, sincronizarPeso: true },
 };
 
@@ -42,14 +50,18 @@ for (const [tabla, def] of Object.entries(RECURSOS)) {
       const m = mascotaId && (await mascotaDe(pool, req.user.id, mascotaId));
       if (!m) throw noEncontrado('Mascota no encontrada');
 
-      let datos = procesarCampos(def.spec, req.body);
+      let datos;
+      let medicaciones = [];
+      if (def.conMedicaciones) ({ datos, medicaciones } = def.conMedicaciones(req.body));
+      else datos = procesarCampos(def.spec, req.body);
       if (def.preparar) datos = def.preparar(datos);
 
       const id = await enTransaccion(async (conn) => {
-        const [r] = await insertar(conn, tabla, { mascota_id: m.id, ...datos });
-        if (def.alCrear) await def.alCrear(conn, r.insertId, datos);
+        const nuevo = def.crear
+          ? await def.crear(conn, m.id, datos)
+          : await insertarRegistro(conn, tabla, m.id, datos, medicaciones);
         if (def.sincronizarPeso) await sincronizarPeso(conn, m.id);
-        return r.insertId;
+        return nuevo;
       });
       res.status(201).json({ id });
     } catch (e) {
@@ -66,6 +78,7 @@ for (const [tabla, def] of Object.entries(RECURSOS)) {
 
       let datos = procesarCampos(def.spec, req.body, { parcial: true });
       if (def.preparar) datos = def.preparar(datos, actual);
+      if (def.validarEdicion) await def.validarEdicion(pool, actual, datos);
       const extras = def.reiniciarAviso && 'proxima_fecha' in datos ? ['notificado = 0'] : [];
 
       await enTransaccion(async (conn) => {
@@ -132,8 +145,11 @@ router.get('/medicaciones', async (req, res, next) => {
   try {
     const tipo = TIPOS_MEDICACION.includes(req.query.tipo) ? req.query.tipo : null;
     const [rows] = await pool.query(
-      `SELECT md.*, m.nombre AS mascota, DATEDIFF(md.proxima_fecha, CURDATE()) AS dias
+      `SELECT md.*, m.nombre AS mascota, DATEDIFF(md.proxima_fecha, CURDATE()) AS dias,
+         e.nombre AS enfermedad, i.nombre AS intervencion
        FROM medicaciones md JOIN mascotas m ON m.id = md.mascota_id
+       LEFT JOIN enfermedades e ON e.id = md.enfermedad_id AND e.mascota_id = md.mascota_id AND e.activo = 1
+       LEFT JOIN intervenciones i ON i.id = md.intervencion_id AND i.mascota_id = md.mascota_id AND i.activo = 1
        WHERE m.usuario_id = ? AND m.activo = 1 AND m.fecha_deceso IS NULL AND md.activo = 1
          ${tipo ? 'AND md.tipo = ?' : ''}
        ORDER BY md.proxima_fecha IS NULL, md.proxima_fecha, m.nombre`,

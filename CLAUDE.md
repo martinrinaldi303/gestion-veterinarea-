@@ -113,13 +113,22 @@ de datos de ese archivo corren siempre, así que tienen que ser idempotentes.
   registra la dosis y reprograma la próxima; una fecha anterior a la última aplicación sólo suma
   historial. Cambiar `proxima_fecha` vuelve `notificado` a 0. Las vacunas son medicaciones con
   `tipo = 'vacuna'`.
+- **Medicación de una enfermedad o intervención**: `medicaciones.enfermedad_id` o
+  `intervencion_id` (como mucho uno: lo frena `prepararMedicacion`). Al asociarla desde la API,
+  `validarVinculo` (`lib/db.js`) exige que sea de la misma mascota y esté activa (400 si no). Una
+  enfermedad o intervención nueva acepta `medicaciones: [...]` en el mismo POST, y ahí el vínculo
+  lo pone el servidor (`medicacionAnidada` descarta el que mande el cliente). Al dar de baja la
+  enfermedad, su medicación sigue activa y deja de mostrarse asociada (el front sólo busca entre
+  las activas). Toda medicación nueva pasa por `insertarMedicacion`, que anota la primera dosis.
 - **Peso**: `mascotas.peso_kg` es espejo del último registro activo de `pesos`. Toda escritura de
   peso pasa por `sincronizarPeso`; editar el peso de la mascota agrega un punto al historial.
 - **Fechas**: las columnas DATE llegan como texto `'YYYY-MM-DD'` (`dateStrings`) y DECIMAL como
   número (`decimalNumbers`). La aritmética de fechas va en `services/fechas.js` (pura, sobre texto/UTC);
   no usar `new Date('YYYY-MM-DD')`, que corre un día según la zona horaria.
-- El **alta** (`POST /api/mascotas`) crea mascota + intervenciones + medicaciones en una sola
-  transacción (`enTransaccion`) y valida todo antes, indicando qué ítem falló ("Medicación 2: ...").
+- El **alta** (`POST /api/mascotas`) crea mascota + intervenciones + enfermedades (cada una con sus
+  `medicaciones`) + el resto de la medicación en una sola transacción (`enTransaccion`) y valida
+  todo antes con `procesarLista` (`lib/campos.js`), indicando qué ítem falló ("Medicación 2: ...",
+  "Enfermedad 1, medicación 2: ...").
 
 ### Archivos: foto de la mascota y carnet de vacunación
 `services/subidas.js` (multer) guarda en `uploads/` (`UPLOADS_DIR`) con nombre UUID y extensión
@@ -169,7 +178,9 @@ público (por eso el diseño de Stitch vive en `docs/stitch/`: `code.html`, `scr
   ficha es el diseño de Stitch conectado a `GET /api/mascotas/:id`: se repinta entera y escucha los
   clics por delegación sobre `#contenido`.
 - `js/comun.js` (`window.UI`): `api()`, la carcasa (barra lateral, barra superior, buscador),
-  modales, `formularioModal`, menús, avisos y `registrarDosis`. `iniciarPagina()` muestra el estado
+  modales, `formularioModal` (con `extra` para HTML propio debajo de los campos), menús, avisos,
+  `registrarDosis` y `editorMedicaciones` (lista de varias medicaciones con la próxima dosis en
+  vivo; la usan el alta guiada y el alta de una enfermedad o intervención en la ficha). `iniciarPagina()` muestra el estado
   "sin base" si `/api/salud` responde `db: false`.
 - `js/graficos.js` (`Graficos.dibujar(contenedor, spec)`) recibe la misma forma de `grafico` que
   devuelve el asistente, agrega la tabla de datos y redibuja al cambiar el tema.

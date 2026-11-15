@@ -15,6 +15,8 @@ const COLUMNAS = [
   { tabla: 'mascotas', columna: 'foto', definicion: 'VARCHAR(255) NULL AFTER tipo_alimento' },
   { tabla: 'medicaciones', columna: 'frecuencia_valor', definicion: 'INT NULL AFTER dosis' },
   { tabla: 'medicaciones', columna: 'frecuencia_unidad', definicion: 'VARCHAR(10) NULL AFTER frecuencia_valor' },
+  { tabla: 'medicaciones', columna: 'enfermedad_id', definicion: 'INT NULL AFTER mascota_id' },
+  { tabla: 'medicaciones', columna: 'intervencion_id', definicion: 'INT NULL AFTER enfermedad_id' },
 ];
 
 // Columnas que pasaron de NOT NULL a NULL.

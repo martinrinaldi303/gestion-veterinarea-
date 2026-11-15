@@ -305,7 +305,9 @@
     el.scrollIntoView({ block: 'nearest' });
   }
 
-  function formularioModal({ titulo, subtitulo, campos, valores = {}, enviar = 'Guardar', alEnviar, alMontar, alCerrar, ancho }) {
+  // extra: HTML que va debajo de los campos (p. ej. el contenedor de editorMedicaciones,
+  // que se arma en alMontar). Sus controles no entran en `datos`.
+  function formularioModal({ titulo, subtitulo, campos, valores = {}, enviar = 'Guardar', alEnviar, alMontar, alCerrar, ancho, extra = '' }) {
     const m = abrirModal({
       titulo,
       subtitulo,
@@ -314,6 +316,7 @@
       cuerpo: `<form novalidate class="flex flex-col gap-4">
         <div data-error hidden></div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">${campos.map((c) => htmlCampo(c, valores[c.nombre])).join('')}</div>
+        ${extra}
         <div class="flex justify-end gap-2 pt-1">
           <button type="button" class="btn btn-secundario" data-cancelar>Cancelar</button>
           <button type="submit" class="btn btn-primario">${esc(enviar)}</button>
@@ -345,6 +348,129 @@
       }
     });
     return m;
+  }
+
+  // ---------------------------------------------------------------- varias medicaciones
+  // Editor de una lista de medicaciones: el alta guiada y el alta de una enfermedad o una
+  // intervención con todo lo que se le indicó. `lista` es el estado y se modifica en el lugar.
+  // Al escribir no se repinta (no se pierde el foco); al agregar o quitar se repinta sólo `cont`.
+  const OPC_TIPO_MED = [['antiparasitario', 'Antiparasitario'], ['vacuna', 'Vacuna'], ['tratamiento', 'Tratamiento'], ['otro', 'Otro']];
+  const OPC_UNIDAD_MED = [['dias', 'días'], ['semanas', 'semanas'], ['meses', 'meses'], ['anios', 'años']];
+  let editoresMed = 0;
+
+  // Próxima dosis calculada con la misma regla que el servidor (services/fechas.js).
+  // Un solo <span> de texto: el contenedor es flex y si no cada pedazo queda en su columna.
+  function textoProximaDosis(md) {
+    const prox = Fechas.sumarFrecuencia(md.fecha_aplicacion, md.frecuencia_valor, md.frecuencia_unidad);
+    if (prox) {
+      const d = Fechas.diasEntre(Fechas.hoyISO(), prox);
+      return `${icono('event', '', 16)}<span>Próxima dosis: <strong class="num">${fecha(prox)}</strong> (${relativo(d)}). Te avisamos por correo.</span>`;
+    }
+    if (md.frecuencia_valor) return `${icono('info', '', 16)}<span>Completá la fecha de la última aplicación para calcular la próxima dosis.</span>`;
+    return `${icono('info', '', 16)}<span>Sin frecuencia: no se programa la próxima dosis.</span>`;
+  }
+
+  // opciones: nueva (valores iniciales de cada una), agregar (texto del botón; null = sin botón),
+  // vacio (texto sin ninguna), placeholder (del nombre), anidado (dentro de otro panel).
+  function editorMedicaciones(cont, lista, opciones = {}) {
+    const { nueva = {}, agregar = 'Agregar medicación', vacio = '', placeholder = 'Ej.: Bravecto, Nobivac', anidado = false } = opciones;
+    const uid = `med${++editoresMed}`;
+
+    function item(md, i) {
+      const campo = (c, v) =>
+        htmlCampo({ ...c, nombre: `${uid}-${c.nombre}-${i}`, attrs: `data-i="${i}" data-campo="${c.nombre}" ${c.attrs || ''}` }, v);
+      return `<div class="${anidado ? 'rounded-lg border border-borde bg-surface-container-lowest' : 'panel-suave'} p-3 sm:p-4 flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-2">
+          <span class="etiqueta">Medicación ${i + 1}</span>
+          <button type="button" class="btn btn-fantasma btn-sm btn-icono" data-quitar-md="${i}" aria-label="Quitar medicación ${i + 1}">${icono('delete')}</button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          ${campo({ nombre: 'tipo', etiqueta: 'Tipo', tipo: 'select', opciones: OPC_TIPO_MED }, md.tipo)}
+          ${campo({ nombre: 'nombre', etiqueta: 'Nombre', requerido: true, placeholder, attrs: 'maxlength="160"' }, md.nombre)}
+          ${campo({ nombre: 'dosis', etiqueta: 'Dosis', placeholder: 'Ej.: 1 comprimido, 5 gotas', attrs: 'maxlength="120"' }, md.dosis)}
+          <div class="campo">
+            <label for="${uid}-frec-${i}">Cada cuánto</label>
+            <div class="flex gap-2">
+              <input id="${uid}-frec-${i}" type="number" min="1" max="999" step="1" inputmode="numeric" class="entrada w-24" value="${esc(md.frecuencia_valor)}" data-i="${i}" data-campo="frecuencia_valor" aria-label="Cantidad">
+              <select class="entrada flex-1" data-i="${i}" data-campo="frecuencia_unidad" aria-label="Unidad">${OPC_UNIDAD_MED.map(([v, t]) => `<option value="${v}" ${v === md.frecuencia_unidad ? 'selected' : ''}>${t}</option>`).join('')}</select>
+            </div>
+          </div>
+          ${campo({ nombre: 'fecha_aplicacion', etiqueta: 'Última aplicación', tipo: 'date', requerido: true, attrs: `max="${Fechas.hoyISO()}"` }, md.fecha_aplicacion)}
+          <p class="sm:self-end flex items-start gap-1.5 text-body-sm text-on-surface-variant pb-2" data-prox="${i}">${textoProximaDosis(md)}</p>
+        </div>
+      </div>`;
+    }
+
+    function pintar() {
+      const cuerpo = lista.length
+        ? lista.map(item).join('')
+        : vacio
+          ? `<p class="text-body-md text-on-surface-variant">${vacio}</p>`
+          : '';
+      cont.innerHTML = `<div class="flex flex-col gap-3">${cuerpo}${
+        agregar ? `<div><button type="button" class="btn btn-secundario btn-sm" data-agregar-md>${icono('add')}${esc(agregar)}</button></div>` : ''
+      }</div>`;
+    }
+
+    // Agrega una (con los valores de una plantilla, si vienen) y deja el nombre listo para escribir.
+    function sumar(valores = {}) {
+      lista.push({ tipo: 'tratamiento', nombre: '', dosis: '', frecuencia_valor: '', frecuencia_unidad: 'dias', fecha_aplicacion: Fechas.hoyISO(), ...nueva, ...valores });
+      pintar();
+      const nombre = cont.querySelector(`[data-i="${lista.length - 1}"][data-campo="nombre"]`);
+      if (nombre) {
+        nombre.focus();
+        nombre.select();
+      }
+    }
+
+    function actualizar(e) {
+      const el = e.target.closest('[data-campo]');
+      if (!el || !cont.contains(el)) return;
+      const i = Number(el.dataset.i);
+      lista[i][el.dataset.campo] = el.value;
+      const prox = cont.querySelector(`[data-prox="${i}"]`);
+      if (prox) prox.innerHTML = textoProximaDosis(lista[i]);
+    }
+    cont.addEventListener('input', actualizar);
+    cont.addEventListener('change', actualizar);
+    cont.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b || !cont.contains(b)) return;
+      if (b.dataset.quitarMd !== undefined) {
+        lista.splice(Number(b.dataset.quitarMd), 1);
+        pintar();
+      } else if ('agregarMd' in b.dataset) sumar();
+    });
+
+    pintar();
+    return { sumar, pintar };
+  }
+
+  // Mensaje del primer problema de la lista (o null). prefijo: "Medicación" o
+  // "Enfermedad 1, medicación", para que salga "Enfermedad 1, medicación 2: falta el nombre."
+  function validarMedicaciones(lista, prefijo = 'Medicación') {
+    for (let i = 0; i < lista.length; i++) {
+      const md = lista[i];
+      const p = `${prefijo} ${i + 1}`;
+      if (!String(md.nombre || '').trim()) return `${p}: falta el nombre.`;
+      if (!md.fecha_aplicacion) return `${p}: falta la última aplicación.`;
+      if (md.frecuencia_valor && !(Number(md.frecuencia_valor) >= 1 && Number.isInteger(Number(md.frecuencia_valor)))) {
+        return `${p}: "cada cuánto" tiene que ser un número entero.`;
+      }
+    }
+    return null;
+  }
+
+  // Lo que espera la API: sin cantidad, la unidad va vacía (si no, el servidor la rechaza).
+  function medicacionesParaEnviar(lista) {
+    return lista.map((md) => ({
+      tipo: md.tipo,
+      nombre: md.nombre,
+      dosis: md.dosis,
+      frecuencia_valor: md.frecuencia_valor,
+      frecuencia_unidad: md.frecuencia_valor ? md.frecuencia_unidad : '',
+      fecha_aplicacion: md.fecha_aplicacion,
+    }));
   }
 
   // ---------------------------------------------------------------- menús desplegables
@@ -873,6 +999,7 @@
     Estado, esc, fecha, fechaLarga, diasHasta, relativo, edadTexto, numero, kg, tipoLegible, ICONO_TIPO,
     normalizar, icono, insignia, estadoDosis, insigniaDosis, avatarMascota, cargando, estadoVacio,
     api, ErrorApi, avisar, abrirModal, confirmar, formularioModal, htmlCampo, abrirMenu, cerrarMenus,
+    editorMedicaciones, validarMedicaciones, medicacionesParaEnviar, textoProximaDosis,
     iniciarPagina, marcarNav, recordarMascota, registrarDosis, activarBotonesTema, ponerTema,
     abrirConfigAvisos,
   };
