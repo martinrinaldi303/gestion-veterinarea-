@@ -30,7 +30,7 @@ const config = {
     secure: process.env.MAIL_SECURE === 'true',
     user: process.env.MAIL_USER || '',
     pass: process.env.MAIL_PASS || '',
-    from: process.env.MAIL_FROM || 'Gestión Veterinaria <no-responder@local>',
+    from: process.env.MAIL_FROM || 'Mi Fauna <no-responder@local>',
   },
   notificaciones: {
     diasAnticipacion: Number(process.env.NOTIF_DIAS_ANTICIPACION || 1),

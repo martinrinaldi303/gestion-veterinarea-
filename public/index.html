@@ -5,7 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#ffffff" />
     <link rel="icon" href="/icono.svg" type="image/svg+xml" />
-    <title>Gestión Veterinaria · Ingresar</title>
+    <title>Mi Fauna · Que a tu mascota no se le pase ninguna dosis</title>
+    <meta name="description" content="Cargás el remedio, la pipeta o la vacuna de tu mascota y cada cuánto va. Mi Fauna calcula la próxima dosis y te avisa por correo cuando toca. Gratis." />
+    <!-- Vista previa al compartir el link (WhatsApp, Instagram, Facebook) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Mi Fauna" />
+    <meta property="og:title" content="Mi Fauna · Que a tu mascota no se le pase ninguna dosis" />
+    <meta property="og:description" content="Remedios cada 8 horas, pipetas, vacunas: te avisamos cuando toca. Gratis." />
+    <meta property="og:url" content="https://mifauna.miiaia.com/" />
+    <meta property="og:image" content="https://mifauna.miiaia.com/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
     <script>
       try {
         var t = localStorage.getItem('tema');
@@ -24,53 +35,35 @@
     <link rel="stylesheet" href="/css/tema.css" />
   </head>
   <body class="min-h-screen">
-    <div class="min-h-screen grid lg:grid-cols-2">
-      <!-- Panel de marca -->
-      <section class="hidden lg:flex flex-col justify-between p-12 bg-primary-container text-on-primary-container">
-        <div class="flex items-center gap-3">
-          <span class="w-10 h-10 rounded-xl grid place-items-center bg-on-primary-container/15">
-            <span class="material-symbols-outlined" aria-hidden="true">pets</span>
+    <!-- En el celular va primero qué es y el botón para entrar, y después el detalle. En la
+         computadora, el panel de marca a la izquierda y el ingreso a la derecha. -->
+    <div class="min-h-screen flex flex-col lg:grid lg:grid-cols-2 lg:grid-rows-[auto_1fr_auto]">
+      <header class="bg-primary-container text-on-primary-container px-5 pt-5 pb-8 sm:px-8 lg:px-12 lg:pt-12 lg:pb-0">
+        <div class="flex items-center justify-between gap-3">
+          <span class="flex items-center gap-3">
+            <span class="w-10 h-10 rounded-xl grid place-items-center bg-on-primary-container/15">
+              <span class="material-symbols-outlined" aria-hidden="true">pets</span>
+            </span>
+            <span class="text-headline-md">Mi Fauna</span>
           </span>
-          <span class="text-headline-md">Gestión Veterinaria</span>
+          <button type="button" class="btn btn-fantasma btn-icono lg:hidden" data-tema></button>
         </div>
-        <div class="max-w-md">
-          <h1 class="text-[2.5rem] leading-[1.1] font-semibold tracking-tight">La salud de tus mascotas, siempre al día.</h1>
-          <p class="mt-4 text-body-lg opacity-90">Registrá medicación, vacunas, intervenciones y peso. Te avisamos por correo antes de cada dosis.</p>
-          <ul class="mt-10 flex flex-col gap-5">
-            <li class="flex items-start gap-3">
-              <span class="material-symbols-outlined mt-0.5" aria-hidden="true">vaccines</span>
-              <span><span class="font-semibold">Medicación con frecuencia.</span> Cargás cada cuánto se aplica y la próxima dosis se calcula sola.</span>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="material-symbols-outlined mt-0.5" aria-hidden="true">mark_email_read</span>
-              <span><span class="font-semibold">Avisos por correo.</span> Un recordatorio antes de cada vencimiento.</span>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="material-symbols-outlined mt-0.5" aria-hidden="true">monitoring</span>
-              <span><span class="font-semibold">Dashboard y asistente.</span> Preguntá por tus datos y mirá los gráficos.</span>
-            </li>
-          </ul>
+        <div class="max-w-md mt-8 lg:mt-24">
+          <h1 class="text-[1.875rem] lg:text-[2.5rem] leading-[1.1] font-semibold tracking-tight">Que a tu mascota no se le pase ninguna dosis.</h1>
+          <p class="mt-3 lg:mt-4 text-body-lg opacity-90">Cargás el remedio, la pipeta o la vacuna y cada cuánto va. Mi Fauna calcula la próxima y te avisa por correo cuando toca.</p>
         </div>
-        <p class="text-body-sm opacity-80">Tus datos quedan en tu propia base de datos.</p>
-      </section>
+      </header>
 
       <!-- Ingreso -->
-      <main class="flex flex-col p-4 sm:p-8">
-        <div class="flex items-center justify-between">
-          <span class="flex items-center gap-2 lg:invisible">
-            <span class="w-8 h-8 rounded-lg grid place-items-center bg-primary text-on-primary">
-              <span class="material-symbols-outlined" style="font-size: 18px" aria-hidden="true">pets</span>
-            </span>
-            <span class="text-headline-md">Gestión Veterinaria</span>
-          </span>
+      <main class="flex flex-col px-5 py-8 sm:px-8 lg:col-start-2 lg:row-start-1 lg:row-span-3 lg:p-8">
+        <div class="hidden lg:flex justify-end">
           <button type="button" class="btn btn-fantasma btn-icono" data-tema></button>
         </div>
-
-        <div class="flex-1 grid place-items-center py-10">
+        <div class="flex-1 grid lg:place-items-center lg:py-10">
           <div class="w-full max-w-sm">
-            <h2 class="text-headline-lg">Ingresar</h2>
-            <p class="text-body-md text-on-surface-variant mt-1">Entrá con tu cuenta para ver la ficha de tus mascotas.</p>
-            <div id="avisos" class="mt-6 flex flex-col gap-3"></div>
+            <h2 class="text-headline-lg">Empezá gratis</h2>
+            <p class="text-body-md text-on-surface-variant mt-1">Entrá con tu cuenta de Google. No publicamos nada en tu nombre.</p>
+            <div id="avisos" class="mt-6 flex flex-col gap-3 empty:hidden"></div>
             <div id="botones" class="mt-6 flex flex-col gap-3">
               <div class="flex items-center gap-2 text-body-md text-on-surface-variant">
                 <span class="material-symbols-outlined girando" aria-hidden="true">progress_activity</span>Verificando el sistema...
@@ -79,6 +72,27 @@
           </div>
         </div>
       </main>
+
+      <section class="px-5 pb-8 sm:px-8 lg:col-start-1 lg:row-start-2 lg:px-12 lg:pb-0 lg:bg-primary-container lg:text-on-primary-container" aria-label="Qué hace Mi Fauna">
+        <ul class="max-w-md flex flex-col gap-5 lg:mt-10">
+          <li class="flex items-start gap-3">
+            <span class="material-symbols-outlined mt-0.5 text-primary lg:text-inherit" aria-hidden="true">medication</span>
+            <span><span class="font-semibold">Remedios con horario.</span> Cada 8 horas, cada mes o cada año: la próxima dosis se cuenta desde la última que le diste.</span>
+          </li>
+          <li class="flex items-start gap-3">
+            <span class="material-symbols-outlined mt-0.5 text-primary lg:text-inherit" aria-hidden="true">mark_email_read</span>
+            <span><span class="font-semibold">Te avisamos cuando toca.</span> Un correo a la hora de la dosis, o antes de cada vencimiento.</span>
+          </li>
+          <li class="flex items-start gap-3">
+            <span class="material-symbols-outlined mt-0.5 text-primary lg:text-inherit" aria-hidden="true">vaccines</span>
+            <span><span class="font-semibold">Su historia en un solo lugar.</span> Vacunas, enfermedades, cirugías y peso, con el carnet de vacunación listo para imprimir.</span>
+          </li>
+        </ul>
+      </section>
+
+      <footer class="px-5 pb-8 sm:px-8 lg:col-start-1 lg:row-start-3 lg:p-12 lg:bg-primary-container lg:text-on-primary-container">
+        <p class="text-body-sm text-on-surface-variant lg:text-inherit lg:opacity-80">Gratis. Tus datos son privados: sólo los ves vos.</p>
+      </footer>
     </div>
 
     <script src="/js/fechas.js"></script>
