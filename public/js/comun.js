@@ -621,8 +621,8 @@
           <a href="/app.html#dashboard" class="h-16 px-4 flex items-center gap-2.5 border-b border-borde no-underline shrink-0">
             <span class="w-8 h-8 rounded-lg bg-primary text-on-primary grid place-items-center">${icono('pets', '', 18)}</span>
             <span class="flex flex-col leading-none">
-              <span class="text-headline-md">Gestión</span>
-              <span class="etiqueta mt-1">Veterinaria</span>
+              <span class="text-headline-md">Mi Fauna</span>
+              <span class="etiqueta mt-1">Salud de tus mascotas</span>
             </span>
           </a>
           <nav class="p-3 flex flex-col gap-1 overflow-y-auto">

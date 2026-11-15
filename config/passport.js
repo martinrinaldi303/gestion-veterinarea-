@@ -36,6 +36,9 @@ if (config.google.clientId && config.google.clientSecret) {
         clientID: config.google.clientId,
         clientSecret: config.google.clientSecret,
         callbackURL: config.google.callbackUrl,
+        // Un valor al azar guardado en la sesión viaja a Google y tiene que volver igual: así nadie
+        // puede hacerte entrar a SU cuenta con un link de vuelta armado (login CSRF).
+        state: true,
       },
       async (accessToken, refreshToken, profile, done) => {
         try {

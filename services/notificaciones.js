@@ -141,7 +141,7 @@ function construirHtml(nombre, items, { prueba = false, pref = null, porHora = f
   return `
   <div style="font-family:Inter,Segoe UI,Arial,sans-serif;max-width:600px;margin:auto;background:#f0fcf8;padding:24px">
     <div style="background:#ffffff;border-radius:12px;padding:24px">
-      <p style="margin:0;color:#006b54;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase">Gestión Veterinaria</p>
+      <p style="margin:0;color:#006b54;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase">Mi Fauna</p>
       ${cuerpo}
       <p style="margin:20px 0 0;color:#6e7a74;font-size:12px">Podés cambiar el correo, la hora o apagar los avisos desde la app, en
       <a href="${config.baseUrl}/app.html" style="color:#006b54">Recordatorios &gt; Configurar avisos</a>.</p>
@@ -249,7 +249,7 @@ async function enviarPrueba(usuarioId) {
   const items = await pendientesDe(u.id, hoyLocal(), pref.dias);
   await enviar({
     to: pref.destino,
-    subject: 'Prueba de avisos - Gestión Veterinaria',
+    subject: 'Prueba de avisos - Mi Fauna',
     html: construirHtml(u.nombre || u.email, items, { prueba: true, pref }),
   });
   return { destino: pref.destino, dosis: items.length, simulado: !config.mail.configurado };

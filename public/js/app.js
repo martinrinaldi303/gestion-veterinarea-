@@ -36,7 +36,7 @@
   async function mostrar() {
     const { vista, params } = rutaActual();
     UI.marcarNav(vista);
-    document.title = `${TITULOS[vista]} · Gestión Veterinaria`;
+    document.title = `${TITULOS[vista]} · Mi Fauna`;
     const mia = ++generacion;
     const vigente = () => mia === generacion; // evita pisar una vista más nueva
     contenido.innerHTML = cargando();

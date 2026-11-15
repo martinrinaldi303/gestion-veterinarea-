@@ -44,11 +44,24 @@ está en `deploy/DESPLIEGUE.md`. Deployar reinicia el proceso y desloguea a todo
 ## Arquitectura
 
 ### Orden del pipeline en `server.js` (no reordenar)
+Primero va `lib/seguridad.js` (funciones puras testeadas en `tests/seguridad.test.js`):
+- `forzarHttps`: en producción Cloudflare (SSL Flexible) llega a nginx por http y el protocolo real
+  del visitante viene en `CF-Visitor`. Con http redirige (308) a `BASE_URL`; con https pone
+  `X-Forwarded-Proto: https` para que la cookie de sesión (`secure: 'auto'`) salga **Secure**, y
+  manda HSTS. En local no hay `CF-Visitor` y no cambia nada (la cookie sale sin Secure por http).
+- `cabeceras`: `X-Frame-Options: DENY` + CSP `frame-ancestors 'none'` (nadie mete la app en un
+  iframe), `nosniff`, `Referrer-Policy` y `Permissions-Policy`. La CSP no restringe scripts
+  (hay scripts inline del tema y Cloudflare inyecta el suyo); endurecerla obliga a usar hashes.
+- `mismoOrigen`: POST/PUT/DELETE con un `Origin` de otro host dan **403**. SameSite=Lax no alcanza
+  porque los otros subdominios de miiaia.com (MIIA) cuentan como el mismo "sitio".
+
 Los estáticos (`public/`) y `/api/salud` se montan **antes** de `express-session`/passport.
 Las páginas HTML pasan antes por `lib/paginas.js`, que les agrega `?v=<hash de los JS y CSS>` a los
 `/js/*` y `/css/*` propios y las sirve con `no-cache`: en producción Cloudflare hace que el navegador
 guarde JS y CSS 4 horas, y sin la versión los usuarios seguían con el JS viejo después de un deploy.
-Una página HTML nueva va en `PAGINAS` de ese archivo.
+Una página HTML nueva va en `PAGINAS` de ese archivo. Los links compartidos (`/c/<token>` y
+`/api/compartido/...`, de `routes/compartir.js`) también se montan antes de la sesión: los abre gente
+sin cuenta, y después de la sesión los `requireAuth` de los routers de `/api` les responderían 401.
 `deserializeUser` consulta MySQL en cada pedido que trae cookie de sesión: si se montan después,
 con la base caída deja de cargar hasta el login y el CSS. `/api/salud` informa el estado de la base
 y qué métodos de ingreso hay.
@@ -77,7 +90,8 @@ Con `REGISTRO_ABIERTO=false` sólo entran las cuentas que un admin agregó antes
 sin `google_id` y se vinculan por correo en el primer ingreso.
 
 El ingreso con Google pide `prompt=select_account`, para que en una PC compartida cada uno elija
-su cuenta. El callback es un callback propio: los rechazos vuelven al login como
+su cuenta, y usa `state: true` (un valor al azar en la sesión que Google devuelve: frena el login
+CSRF; un `state` que no coincide vuelve al login con `?error=auth`). El callback es un callback propio: los rechazos vuelven al login como
 `/?error=suspendida|no-autorizada|auth`. La URI de retorno (`GOOGLE_CALLBACK_URL`) tiene que
 estar registrada en el cliente de Google; si no, Google responde `redirect_uri_mismatch`.
 
@@ -137,6 +151,20 @@ de datos de ese archivo corren siempre, así que tienen que ser idempotentes.
   todo antes con `procesarLista` (`lib/campos.js`), indicando qué ítem falló ("Medicación 2: ...",
   "Enfermedad 1, medicación 2: ...").
 
+### Compartir la ficha por link y QR (`routes/compartir.js` + `lib/compartir.js`)
+El dueño crea un link de sólo lectura de una mascota: alcance `carnet` (vacunas, sus dosis y el
+carnet escaneado) o `ficha` (además medicación, enfermedades, intervenciones, peso y observaciones).
+Tabla `compartidos`: el `token` (24 bytes al azar en base64url, 32 caracteres) es la única llave;
+hay como mucho un link activo por alcance y dejar de compartirlo es `activo = 0` (corta también el
+QR). Un link deja de andar si la cuenta del dueño está suspendida. Qué datos salen lo decide
+`armarCompartido` (pura, testeada en `tests/compartir.test.js`): nunca usuario, ids internos,
+nombres de archivo en el disco ni `notificado`. La foto y el carnet escaneado se sirven por
+`/api/compartido/:token/...`, verificando que sean de esa mascota. Todo sale con
+`noindex` y `no-referrer`; `/c/:token` pone el nombre de la mascota en el `<title>` y `og:title`
+(es lo que muestra WhatsApp). El QR lo arma el servidor con `qrcode` (SVG) y el front lo puede
+bajar como PNG. La página pública es `compartido.html` + `js/compartido.js` y termina invitando a
+probar Mi Fauna. `lib/ficha.js` (`datosFicha`) carga la ficha para el dueño y para el link.
+
 ### Archivos: foto de la mascota y carnet de vacunación
 `services/subidas.js` (multer) guarda en `uploads/` (`UPLOADS_DIR`) con nombre UUID y extensión
 derivada del mimetype permitido; `verificarFirma` revisa los magic bytes. **Nunca** se sirven como
@@ -179,7 +207,9 @@ HTML + JS sin build. `public/` se sirve **tal cual y sin sesión**: todo lo que 
 público (por eso el diseño de Stitch vive en `docs/stitch/`: `code.html`, `screen.png` y
 `DESIGN.md`, el sistema de diseño "Clinical Precision").
 
-- **Estilos**: Tailwind por CDN con versión fija (`cdn.tailwindcss.com/3.4.17`) + `js/tw-config.js`,
+- **Estilos**: Tailwind 3.4.17 servido por la app (`js/tailwind-3.4.17.js`, copia exacta del CDN
+  oficial: `cdn.tailwindcss.com` no manda CORS y no admite `integrity`, así que no se carga de un
+  servidor ajeno) + `js/tw-config.js`,
   que apunta los tokens de Stitch a variables CSS de `css/tema.css` (canales RGB, para que
   `bg-primary/10` funcione). El **modo oscuro** es `html.dark` cambiando esas variables: no se usan
   clases `dark:`. Un script inline en el `<head>` de cada página aplica el tema antes de pintar
@@ -187,7 +217,9 @@ público (por eso el diseño de Stitch vive en `docs/stitch/`: `code.html`, `scr
 - **Páginas**: `index.html` (login; usa `/api/salud`), `app.html` + `js/app.js` (vistas por hash:
   `#dashboard`, `#mascotas` con el alta guiada, `#medicacion`, `#asistente` y `#admin`, que sólo se
   ve en el menú si `user.rol === 'admin'` y se refresca cada 5 s mientras está abierta) e `historial.html` +
-  `js/historial.js` (ficha de una mascota, `?id=N`; la pestaña va en el hash, p. ej. `#carnet`). La
+  `js/historial.js` (ficha de una mascota, `?id=N`; la pestaña va en el hash, p. ej. `#carnet`; el botón
+  "Compartir" abre el link y el QR) y `compartido.html` + `js/compartido.js` (lo que ve quien abre un
+  link compartido, sin cuenta ni carcasa). La
   ficha es el diseño de Stitch conectado a `GET /api/mascotas/:id`: se repinta entera y escucha los
   clics por delegación sobre `#contenido`.
 - `js/comun.js` (`window.UI`): `api()`, la carcasa (barra lateral, barra superior, buscador),
@@ -200,7 +232,9 @@ público (por eso el diseño de Stitch vive en `docs/stitch/`: `code.html`, `scr
 - `services/fechas.js` es UMD y el servidor lo sirve también como `/js/fechas.js`
   (`window.Fechas`): el front calcula la próxima dosis con la misma regla que el servidor. No
   duplicar esa lógica en el front.
-- Chart.js va fijo en cdnjs **4.4.1** (la 4.4.4 no existe en cdnjs y da 404).
+- Chart.js va fijo en cdnjs **4.4.1** (la 4.4.4 no existe en cdnjs y da 404), con `integrity`
+  (el sha512 oficial de cdnjs) y `crossorigin="anonymous"`: si se cambia la versión, cambiar
+  también el hash en `app.html` e `historial.html`, o el navegador no lo ejecuta.
 - Con la barra lateral de 256 px, a 1024 px el contenido mide unos 730 px: los diseños de dos
   columnas arrancan en `xl` (1280 px) y las columnas secundarias de tablas anchas van
   `hidden xl:table-cell`.

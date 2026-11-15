@@ -1,5 +1,49 @@
 # Cambios
 
+## 1.2.1 (15/11/2026)
+
+### Seguridad
+
+- **Siempre por https.** Quien entra por `http://` pasa a `https://`, la cookie de sesión sale
+  marcada como Secure (nunca viaja sin cifrar) y el navegador recuerda ir por https (HSTS).
+- **Nadie puede meter la app dentro de otra página** (iframe) para hacerte tocar botones sin
+  querer, y van las cabeceras `nosniff`, `Referrer-Policy` y `Permissions-Policy`.
+- **Ingreso con Google con `state`**: nadie puede hacerte entrar a su cuenta con un link armado.
+- **Pedidos de otros sitios rechazados**: crear, editar o borrar sólo se acepta desde la misma app
+  (antes, otro subdominio de miiaia.com contaba como "el mismo sitio").
+- **Scripts externos verificados**: Tailwind se sirve desde la app (copia exacta de la 3.4.17) y
+  Chart.js lleva su hash de integridad: si alguien los cambiara, el navegador no los ejecuta.
+- El título de un link compartido ya no se desarma con nombres que tienen `$`.
+
+### Para el deploy
+
+- Sin dependencias nuevas, sin cambios en la base y sin variables de entorno nuevas.
+- Al subirlo se cierran las sesiones (como en cada deploy).
+
+## 1.2.0 (15/11/2026)
+
+### Novedades
+
+- **Compartir por link y QR** el carnet de vacunación o la ficha completa de una mascota, desde el
+  botón "Compartir" de la ficha (o "Compartir carnet").
+  - Se abre sin cuenta y es de sólo lectura. Siempre muestra lo último cargado.
+  - Se manda por WhatsApp o se copia el link, y el QR se descarga en PNG para imprimir.
+  - "Dejar de compartir" corta el link y el QR al instante. El dueño ve cuántas veces lo abrieron.
+  - La página compartida invita a probar Mi Fauna.
+- **Pantalla de entrada para celular**: dice qué es la app y muestra el botón de Google sin
+  scrollear. La marca visible pasa a ser Mi Fauna, y el link compartido muestra vista previa con
+  imagen.
+
+### Base de datos
+
+Tabla nueva `compartidos`. Se crea sola al arrancar (`db/schema.sql`), sin tocar datos existentes.
+
+### Para el deploy
+
+- Sin dependencias nuevas (`qrcode` ya estaba).
+- Si el `.env` del servidor tiene `MAIL_FROM` con "Gestión Veterinaria", cambiarlo a "Mi Fauna".
+- Los links usan `BASE_URL`: en el servidor tiene que ser `https://mifauna.miiaia.com`.
+
 ## 1.1.0 (15/11/2026)
 
 ### Novedades

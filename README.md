@@ -15,6 +15,9 @@ ingreso con **Google**, un **dashboard** y un **asistente** que responde con gr�
 - **Carnet de vacunación**: vacunas con su vencimiento, dosis aplicadas, carnet escaneado (foto o
   PDF) y versión para imprimir.
 - **Registrar dosis**: un botón y la próxima se programa sola según la frecuencia.
+- **Compartir por link y QR** el carnet de vacunación o la ficha completa: se abre sin cuenta, es
+  de sólo lectura, siempre muestra lo último cargado y se puede dejar de compartir cuando quieras.
+  El QR se descarga para imprimirlo.
 - **Cada cuánto**: en horas (por ejemplo, cada 5 horas), días, semanas, meses o años. La próxima
   dosis siempre se cuenta desde la **última aplicación** (con su hora, si es cada tantas horas), no
   desde el día en que se carga el dato.

@@ -15,6 +15,7 @@ const {
   sincronizarPeso,
 } = require('../lib/db');
 const { hoyISO } = require('../services/fechas');
+const { datosFicha } = require('../lib/ficha');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -60,31 +61,15 @@ router.get('/mascotas', async (req, res, next) => {
 router.get('/mascotas/:id', async (req, res, next) => {
   try {
     const m = await cargar(req);
-    const q = (sql) => pool.query(sql, [m.id]).then(([r]) => r);
-    const [medicaciones, enfermedades, intervenciones, pesos, carnets, aplicaciones] =
-      await Promise.all([
-        q(`SELECT * FROM medicaciones WHERE mascota_id = ? AND activo = 1
-           ORDER BY proxima_fecha IS NULL, proxima_fecha, proxima_hora, nombre`),
-        q(`SELECT * FROM enfermedades WHERE mascota_id = ? AND activo = 1
-           ORDER BY estado = 'tratada', fecha_diagnostico DESC`),
-        q(`SELECT * FROM intervenciones WHERE mascota_id = ? AND activo = 1
-           ORDER BY fecha IS NULL, fecha DESC`),
-        q(`SELECT id, fecha, peso_kg FROM pesos WHERE mascota_id = ? AND activo = 1
-           ORDER BY fecha, id`),
-        q(`SELECT id, nombre_original, mime, tamano, creado_en FROM carnets
-           WHERE mascota_id = ? AND activo = 1 ORDER BY id DESC`),
-        q(`SELECT d.id, d.fecha, d.hora, d.medicacion_id, md.nombre, md.tipo
-           FROM dosis_aplicadas d JOIN medicaciones md ON md.id = d.medicacion_id
-           WHERE md.mascota_id = ? AND md.activo = 1
-           ORDER BY d.fecha DESC, d.hora DESC, d.id DESC`),
-      ]);
+    const { medicaciones, enfermedades, intervenciones, pesos, carnets, aplicaciones } = await datosFicha(pool, m.id);
     res.json({
       mascota: aPublica(m),
       medicaciones,
       enfermedades,
       intervenciones,
       pesos,
-      carnets: carnets.map((c) => ({ ...c, url: `/api/carnets/${c.id}/archivo` })),
+      // el nombre del archivo en el disco nunca sale del servidor
+      carnets: carnets.map(({ archivo, ...c }) => ({ ...c, url: `/api/carnets/${c.id}/archivo` })),
       aplicaciones,
     });
   } catch (e) {
