@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   const {
-    esc, fecha, fechaLarga, relativo, edadTexto, kg, numero, tipoLegible, ICONO_TIPO, icono, insignia,
+    esc, fecha, fechaYHora, fechaLarga, relativo, edadTexto, kg, numero, tipoLegible, ICONO_TIPO, icono, insignia,
     insigniaDosis, avatarMascota, cargando, estadoVacio, api, avisar, abrirModal, htmlCampo,
     registrarDosis, confirmar, formularioModal, abrirMenu, Estado,
   } = UI;
@@ -193,8 +193,8 @@
           <td data-etiqueta="Medicación"><span class="flex items-center gap-2 min-w-0">${icono(ICONO_TIPO[a.tipo] || 'medication', 'text-on-surface-variant', 18)}
             <span class="min-w-0"><span class="block">${esc(a.nombre)}</span>
             <span class="block text-body-sm text-on-surface-variant">${tipoLegible(a.tipo)}${a.dosis ? ` · ${esc(a.dosis)}` : ''}</span></span></span></td>
-          <td data-etiqueta="Fecha" class="hidden sm:table-cell num whitespace-nowrap">${fecha(a.proxima_fecha)}</td>
-          <td data-etiqueta="Estado">${insigniaDosis(a.proxima_fecha)}</td>
+          <td data-etiqueta="Fecha" class="hidden sm:table-cell num whitespace-nowrap">${fechaYHora(a.proxima_fecha, a.proxima_hora)}</td>
+          <td data-etiqueta="Estado">${insigniaDosis(a.proxima_fecha, a.proxima_hora)}</td>
           <td class="der acciones"><button type="button" class="btn btn-secundario btn-sm" data-aplicar="${i}" title="Registrar dosis aplicada">${icono('check')}<span class="sm:hidden md:inline">Registrar</span></button></td>
         </tr>`
         )
@@ -471,10 +471,11 @@
 
     function lineaMedicacion(md) {
       const frec = Fechas.describirFrecuencia(md.frecuencia_valor, md.frecuencia_unidad);
-      const prox = Fechas.sumarFrecuencia(md.fecha_aplicacion, md.frecuencia_valor, md.frecuencia_unidad);
+      const p = Fechas.proximaDosis(md.fecha_aplicacion, md.hora_aplicacion, md.frecuencia_valor, md.frecuencia_unidad);
+      const ultimaHora = frec && Fechas.esPorHoras(md.frecuencia_unidad) ? md.hora_aplicacion : '';
       return `<li class="flex items-start gap-2 text-body-md">${icono(ICONO_TIPO[md.tipo] || 'medication', 'text-on-surface-variant mt-0.5', 18)}
         <span><span class="font-medium">${esc(md.nombre)}</span> <span class="text-on-surface-variant">· ${tipoLegible(md.tipo)}${md.dosis ? ` · ${esc(md.dosis)}` : ''}${frec ? ` · ${frec}` : ''}</span>
-        <span class="block text-body-sm text-on-surface-variant">Última: ${fecha(md.fecha_aplicacion)}${prox ? ` · Próxima: ${fecha(prox)}` : ''}</span></span></li>`;
+        <span class="block text-body-sm text-on-surface-variant">Última: ${fechaYHora(md.fecha_aplicacion, ultimaHora)}${p ? ` · Próxima: ${fechaYHora(p.fecha, p.hora)}` : ''}</span></span></li>`;
     }
 
     // La medicación de una intervención o enfermedad, debajo de ella y con sangría.
@@ -696,7 +697,7 @@
     const tipo = FILTROS.some(([v]) => v === params.get('tipo')) ? params.get('tipo') : '';
     const lista = await api(`/api/medicaciones${tipo ? `?tipo=${tipo}` : ''}`);
     if (!vigente()) return;
-    const atrasadas = lista.filter((md) => md.proxima_fecha && Fechas.diasEntre(Fechas.hoyISO(), md.proxima_fecha) < 0).length;
+    const atrasadas = lista.filter((md) => UI.estadoDosis(md.proxima_fecha, md.proxima_hora).atrasada).length;
 
     contenido.innerHTML = `
       ${encabezado('Medicación y vacunas', 'Todas las dosis de tus mascotas, ordenadas por la próxima fecha.')}
@@ -722,8 +723,8 @@
                   <td data-etiqueta="Medicación"><span><span class="block">${esc(md.nombre)}</span>${detalleMed(md)}</span></td>
                   <td data-etiqueta="Tipo" class="hidden md:table-cell"><span class="flex items-center gap-1.5">${icono(ICONO_TIPO[md.tipo] || 'medication', 'text-on-surface-variant', 18)}${tipoLegible(md.tipo)}</span></td>
                   <td data-etiqueta="Frecuencia" class="hidden xl:table-cell">${Fechas.describirFrecuencia(md.frecuencia_valor, md.frecuencia_unidad) || '<span class="text-on-surface-variant">Sin frecuencia</span>'}</td>
-                  <td data-etiqueta="Última" class="hidden md:table-cell num">${fecha(md.fecha_aplicacion)}</td>
-                  <td data-etiqueta="Próxima dosis"><span class="flex flex-col items-end sm:items-start gap-1">${md.proxima_fecha ? `<span class="num">${fecha(md.proxima_fecha)}</span>` : ''}${insigniaDosis(md.proxima_fecha)}</span></td>
+                  <td data-etiqueta="Última" class="hidden md:table-cell num">${fechaYHora(md.fecha_aplicacion, md.hora_aplicacion)}</td>
+                  <td data-etiqueta="Próxima dosis"><span class="flex flex-col items-end sm:items-start gap-1">${md.proxima_fecha ? `<span class="num">${fechaYHora(md.proxima_fecha, md.proxima_hora)}</span>` : ''}${insigniaDosis(md.proxima_fecha, md.proxima_hora)}</span></td>
                   <td class="der acciones"><button type="button" class="btn btn-secundario btn-sm" data-aplicar="${i}" title="Registrar dosis aplicada">${icono('check')}<span>Registrar</span></button></td>
                 </tr>`
                 )

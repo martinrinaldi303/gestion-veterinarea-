@@ -1,5 +1,5 @@
-// Utilidades de fechas PURAS (sin base, sin zona horaria): trabajan con 'YYYY-MM-DD'.
-// Testeadas en tests/fechas.test.js.
+// Utilidades de fechas PURAS (sin base, sin zona horaria): trabajan con 'YYYY-MM-DD' y, para
+// las frecuencias en horas, con 'HH:MM' (hora de reloj en TZ_CRON). Testeadas en tests/fechas.test.js.
 //
 // Es UMD: en Node se usa con require(), y el MISMO archivo se sirve al navegador en
 // /js/fechas.js (ver server.js) como window.Fechas. Así el front calcula la próxima
@@ -8,9 +8,11 @@
   if (typeof module === 'object' && module.exports) module.exports = fabrica();
   else raiz.Fechas = fabrica();
 })(typeof self !== 'undefined' ? self : this, function () {
-  const UNIDADES = ['dias', 'semanas', 'meses', 'anios'];
+  const UNIDADES = ['horas', 'dias', 'semanas', 'meses', 'anios'];
+  const UNIDADES_FECHA = ['dias', 'semanas', 'meses', 'anios']; // las que no necesitan hora
 
   const NOMBRES_UNIDAD = {
+    horas: ['hora', 'horas'],
     dias: ['día', 'días'],
     semanas: ['semana', 'semanas'],
     meses: ['mes', 'meses'],
@@ -18,6 +20,10 @@
   };
 
   const RE_FECHA = /^\d{4}-\d{2}-\d{2}$/;
+  const RE_HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+  const horaValida = (h) => typeof h === 'string' && RE_HORA.test(h);
+  const esPorHoras = (unidad) => unidad === 'horas';
 
   function pad(n) {
     return String(n).padStart(2, '0');
@@ -48,10 +54,16 @@
     return aISO(ahora.getFullYear(), ahora.getMonth() + 1, ahora.getDate());
   }
 
+  // Hora local de ahora, 'HH:MM' (la de la PC donde corre el código).
+  function horaActual(ahora = new Date()) {
+    return `${pad(ahora.getHours())}:${pad(ahora.getMinutes())}`;
+  }
+
   // Suma "cada cuánto" a una fecha. Meses/años respetan fin de mes (31/01 + 1 mes = 28 o 29/02).
+  // Las horas no van acá: necesitan la hora de la aplicación (ver proximaDosis).
   function sumarFrecuencia(iso, valor, unidad) {
     const n = Number(valor);
-    if (!esFechaValida(iso) || !Number.isInteger(n) || n <= 0 || !UNIDADES.includes(unidad)) {
+    if (!esFechaValida(iso) || !Number.isInteger(n) || n <= 0 || !UNIDADES_FECHA.includes(unidad)) {
       return null;
     }
     const { y, m, d } = partes(iso);
@@ -65,6 +77,25 @@
     const nm = (total % 12) + 1;
     return aISO(ny, nm, Math.min(d, diasEnMes(ny, nm)));
   }
+
+  // Próxima dosis a partir de la ÚLTIMA APLICACIÓN: { fecha, hora } o null si falta algo.
+  // Con frecuencia en horas el reloj arranca en la fecha y hora de esa aplicación (nunca en el
+  // momento en que se cargó el dato) y la hora es obligatoria; con días o más, hora = null.
+  function proximaDosis(fecha, hora, valor, unidad) {
+    if (!esPorHoras(unidad)) {
+      const f = sumarFrecuencia(fecha, valor, unidad);
+      return f ? { fecha: f, hora: null } : null;
+    }
+    const n = Number(valor);
+    if (!esFechaValida(fecha) || !horaValida(hora) || !Number.isInteger(n) || n <= 0) return null;
+    const { y, m, d } = partes(fecha);
+    const [hh, mm] = hora.split(':').map(Number);
+    const t = new Date(Date.UTC(y, m - 1, d, hh + n, mm));
+    return { fecha: t.toISOString().slice(0, 10), hora: t.toISOString().slice(11, 16) };
+  }
+
+  // 'YYYY-MM-DD HH:MM' para comparar momentos como texto (sin hora = 00:00).
+  const momento = (fecha, hora) => `${fecha} ${hora || '00:00'}`;
 
   // Días de `desde` a `hasta` (positivo si `hasta` es posterior).
   function diasEntre(desde, hasta) {
@@ -95,8 +126,13 @@
   return {
     UNIDADES,
     esFechaValida,
+    horaValida,
+    esPorHoras,
     hoyISO,
+    horaActual,
     sumarFrecuencia,
+    proximaDosis,
+    momento,
     diasEntre,
     edadAnios,
     describirFrecuencia,

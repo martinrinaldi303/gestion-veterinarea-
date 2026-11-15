@@ -99,3 +99,33 @@ test('enfermedad con varias medicaciones: valida todo e indica cuál falló', ()
   assert.throws(() => procesar({ nombre: 'Otitis', medicaciones: 'muchas' }), /Medicación: formato inválido/);
   assert.throws(() => procesarLista(new Array(31).fill({}), 'Enfermedad', procesar), /demasiados/);
 });
+
+test('medicación cada N horas: la próxima se cuenta desde la fecha y hora de la última aplicación', () => {
+  const d = prepararMedicacion(
+    procesarCampos(SPEC.medicacion, {
+      nombre: 'Amoxicilina', fecha_aplicacion: '2026-11-15', hora_aplicacion: '21:00',
+      frecuencia_valor: '5', frecuencia_unidad: 'horas', proxima_fecha: '2026-12-01',
+    })
+  );
+  // La próxima que mande el cliente no cuenta: se calcula desde la aplicación.
+  assert.equal(d.proxima_fecha, '2026-11-16');
+  assert.equal(d.proxima_hora, '02:00');
+  assert.throws(
+    () => prepararMedicacion({ nombre: 'X', fecha_aplicacion: '2026-11-15', frecuencia_valor: 5, frecuencia_unidad: 'horas' }),
+    /hora de la última aplicación/
+  );
+  assert.throws(() => procesarCampos(SPEC.medicacion, { nombre: 'X', fecha_aplicacion: '2026-11-15', hora_aplicacion: '8' }), /hora no es válida/);
+});
+
+test('medicación cada N horas: al editar se recalcula y al pasar a días se limpia la hora', () => {
+  const actual = {
+    nombre: 'Amoxicilina', fecha_aplicacion: '2026-11-15', hora_aplicacion: '08:00',
+    frecuencia_valor: 5, frecuencia_unidad: 'horas', proxima_fecha: '2026-11-15', proxima_hora: '13:00',
+  };
+  const editada = prepararMedicacion({ hora_aplicacion: '10:30' }, actual);
+  assert.equal(editada.proxima_hora, '15:30');
+  const aDias = prepararMedicacion({ frecuencia_valor: 1, frecuencia_unidad: 'dias', proxima_fecha: null }, actual);
+  assert.equal(aDias.hora_aplicacion, null);
+  assert.equal(aDias.proxima_hora, null);
+  assert.equal(aDias.proxima_fecha, '2026-11-16');
+});

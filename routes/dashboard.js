@@ -1,6 +1,8 @@
 const express = require('express');
 const pool = require('../db/pool');
 const { requireAuth } = require('../middleware/auth');
+const config = require('../config');
+const { ahoraEn } = require('../services/avisos');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -23,6 +25,7 @@ router.get('/dashboard', async (req, res, next) => {
     const uid = req.user.id;
     const q = (sql, params) => pool.query(sql, params).then(([r]) => r);
     const meses = ultimosMeses();
+    const ahora = ahoraEn(config.notificaciones.tz); // para las dosis cada N horas de hoy
 
     const [kpis, porTipo, medicacionesPorTipo, dosis, pesos, enfermedades, agenda] =
       await Promise.all([
@@ -33,10 +36,11 @@ router.get('/dashboard', async (req, res, next) => {
                WHERE ${VIVAS} AND md.activo = 1
                  AND md.proxima_fecha BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 7 DAY)) AS proximas7,
              (SELECT COUNT(*) FROM medicaciones md JOIN mascotas m ON m.id = md.mascota_id
-               WHERE ${VIVAS} AND md.activo = 1 AND md.proxima_fecha < CURDATE()) AS atrasadas,
+               WHERE ${VIVAS} AND md.activo = 1 AND (md.proxima_fecha < CURDATE()
+                 OR (md.proxima_fecha = ? AND md.proxima_hora IS NOT NULL AND md.proxima_hora <= ?))) AS atrasadas,
              (SELECT COUNT(*) FROM enfermedades e JOIN mascotas m ON m.id = e.mascota_id
                WHERE ${VIVAS} AND e.activo = 1 AND e.estado <> 'tratada') AS enfermedades`,
-          [uid, uid, uid, uid]
+          [uid, uid, uid, ahora.fecha, ahora.hora, uid]
         ),
         q(
           `SELECT m.tipo_animal AS etiqueta, COUNT(*) AS valor FROM mascotas m
@@ -70,14 +74,14 @@ router.get('/dashboard', async (req, res, next) => {
           [uid]
         ),
         q(
-          `SELECT md.id, md.nombre, md.tipo, md.dosis, md.proxima_fecha,
+          `SELECT md.id, md.nombre, md.tipo, md.dosis, md.proxima_fecha, md.proxima_hora,
                   md.frecuencia_valor, md.frecuencia_unidad,
                   m.id AS mascota_id, m.nombre AS mascota,
                   DATEDIFF(md.proxima_fecha, CURDATE()) AS dias
            FROM medicaciones md JOIN mascotas m ON m.id = md.mascota_id
            WHERE ${VIVAS} AND md.activo = 1 AND md.proxima_fecha IS NOT NULL
              AND md.proxima_fecha <= DATE_ADD(CURDATE(), INTERVAL 30 DAY)
-           ORDER BY md.proxima_fecha, m.nombre LIMIT 50`,
+           ORDER BY md.proxima_fecha, md.proxima_hora, m.nombre LIMIT 50`,
           [uid]
         ),
       ]);

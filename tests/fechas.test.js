@@ -6,6 +6,8 @@ const {
   edadAnios,
   describirFrecuencia,
   esFechaValida,
+  proximaDosis,
+  momento,
 } = require('../services/fechas');
 
 test('sumarFrecuencia: días y semanas cruzan fin de mes y de año', () => {
@@ -50,4 +52,28 @@ test('esFechaValida', () => {
   assert.equal(esFechaValida('2026-02-28'), true);
   assert.equal(esFechaValida('2026-02-29'), false);
   assert.equal(esFechaValida('13/11/2026'), false);
+});
+
+test('proximaDosis: cada N horas cuenta desde la fecha y hora de la última aplicación', () => {
+  assert.deepEqual(proximaDosis('2026-11-15', '08:00', 5, 'horas'), { fecha: '2026-11-15', hora: '13:00' });
+  assert.deepEqual(proximaDosis('2026-11-15', '21:30', 5, 'horas'), { fecha: '2026-11-16', hora: '02:30' });
+  assert.deepEqual(proximaDosis('2026-12-31', '20:00', 8, 'horas'), { fecha: '2027-01-01', hora: '04:00' });
+  assert.deepEqual(proximaDosis('2026-11-15', '08:00', 72, 'horas'), { fecha: '2026-11-18', hora: '08:00' });
+  // Sin hora no hay cómo contar: no se inventa la de ahora.
+  assert.equal(proximaDosis('2026-11-15', null, 5, 'horas'), null);
+  assert.equal(proximaDosis('2026-11-15', '25:00', 5, 'horas'), null);
+});
+
+test('proximaDosis: con días o más es la fecha de siempre y sin hora', () => {
+  assert.deepEqual(proximaDosis('2026-10-15', '08:00', 1, 'meses'), { fecha: '2026-11-15', hora: null });
+  assert.deepEqual(proximaDosis('2026-10-15', null, 2, 'dias'), { fecha: '2026-10-17', hora: null });
+  assert.equal(proximaDosis('2026-10-15', null, null, null), null);
+  assert.equal(sumarFrecuencia('2026-10-15', 5, 'horas'), null); // las horas necesitan la hora
+});
+
+test('describirFrecuencia y momento con horas', () => {
+  assert.equal(describirFrecuencia(5, 'horas'), 'cada 5 horas');
+  assert.equal(describirFrecuencia(1, 'horas'), 'cada hora');
+  assert.ok(momento('2026-11-15', '13:00') > momento('2026-11-15', '08:00'));
+  assert.ok(momento('2026-11-16', null) > momento('2026-11-15', '23:59'));
 });

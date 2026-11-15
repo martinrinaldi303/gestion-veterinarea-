@@ -46,4 +46,17 @@ function debeAvisar(pref, ahora) {
   return ahora.hora >= pref.hora;
 }
 
-module.exports = { RE_HORA, DIAS_PERMITIDOS, horaValida, ahoraEn, preferencias, debeAvisar };
+// Medicación cada N horas: su aviso sale cuando llega la hora de la dosis (contada desde la
+// última aplicación), no en el resumen diario. Una dosis de hace más de un día ya no se avisa
+// (por ejemplo, una cargada con una última aplicación vieja).
+function tocaDosisPorHora(med, ahora) {
+  if (med.frecuencia_unidad !== 'horas' || !med.proxima_fecha || !horaValida(med.proxima_hora)) return false;
+  const proxima = `${String(med.proxima_fecha).slice(0, 10)} ${med.proxima_hora}`;
+  const ahoraTxt = `${ahora.fecha} ${ahora.hora}`;
+  if (proxima > ahoraTxt) return false;
+  const [y, m, d] = ahora.fecha.split('-').map(Number);
+  const ayer = new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
+  return proxima >= `${ayer} ${ahora.hora}`;
+}
+
+module.exports = { RE_HORA, DIAS_PERMITIDOS, horaValida, ahoraEn, preferencias, debeAvisar, tocaDosisPorHora };

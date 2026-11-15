@@ -68,7 +68,7 @@ async function medicaciones(ctx, { tipo, futuras, atrasadas } = {}) {
      JOIN mascotas m ON m.id = md.mascota_id
      WHERE m.usuario_id = ? AND m.activo = 1 AND m.fecha_deceso IS NULL AND md.activo = 1
        ${f.sql}${extra}
-     ORDER BY md.proxima_fecha IS NULL, md.proxima_fecha, m.nombre LIMIT 40`,
+     ORDER BY md.proxima_fecha IS NULL, md.proxima_fecha, md.proxima_hora, m.nombre LIMIT 40`,
     params
   );
   return rows.map((r) => ({
@@ -79,7 +79,9 @@ async function medicaciones(ctx, { tipo, futuras, atrasadas } = {}) {
 }
 
 function lineaDosis(ctx, r) {
-  const cuando = r.proxima_fecha ? `${fecha(r.proxima_fecha)} (${relativo(r.dias)})` : 'sin próxima fecha';
+  const cuando = r.proxima_fecha
+    ? `${fecha(r.proxima_fecha)}${r.proxima_hora ? ` a las ${r.proxima_hora}` : ''} (${relativo(r.dias)})`
+    : 'sin próxima fecha';
   return `- ${quien(ctx, r)}${r.nombre} [${TIPO_LEGIBLE[r.tipo] || r.tipo}]: ${cuando}${
     r.frecuencia ? `, ${r.frecuencia}` : ''
   }`;

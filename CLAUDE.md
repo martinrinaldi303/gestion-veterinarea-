@@ -108,11 +108,18 @@ de datos de ese archivo corren siempre, así que tienen que ser idempotentes.
   Única excepción: al reemplazar la foto se borra el archivo viejo del disco.
 - **Una medicación es un plan**: cada fila de `medicaciones` guarda la última aplicación y la
   próxima dosis; cada aplicación real va a `dosis_aplicadas` (historial, carnet, gráfico por mes).
-  "Cada cuánto" = `frecuencia_valor` + `frecuencia_unidad` (`dias|semanas|meses|anios`).
+  "Cada cuánto" = `frecuencia_valor` + `frecuencia_unidad` (`horas|dias|semanas|meses|anios`).
   `prepararMedicacion` calcula `proxima_fecha` cuando viene vacía. `POST /api/medicaciones/:id/aplicar`
-  registra la dosis y reprograma la próxima; una fecha anterior a la última aplicación sólo suma
-  historial. Cambiar `proxima_fecha` vuelve `notificado` a 0. Las vacunas son medicaciones con
-  `tipo = 'vacuna'`.
+  registra la dosis y reprograma la próxima; una aplicación anterior a la última sólo suma
+  historial. Cambiar `proxima_fecha` o `proxima_hora` vuelve `notificado` a 0 (si queda igual, no).
+  Las vacunas son medicaciones con `tipo = 'vacuna'`.
+- **Cada N horas: el reloj cuenta desde la última aplicación.** `hora_aplicacion` y `proxima_hora`
+  ('HH:MM' en `TZ_CRON`, también `dosis_aplicadas.hora`) sólo existen con `frecuencia_unidad =
+  'horas'`: ahí la hora de la última aplicación es obligatoria y `prepararMedicacion` calcula
+  **siempre** la próxima con `proximaDosis` (`services/fechas.js`), ignorando la que mande el
+  cliente; con días o más las dos horas se guardan NULL. "Registrar dosis" pide fecha y hora (sin
+  nada, usa la de ahora en `TZ_CRON`). En el front, "Última aplicación" nace **vacía** (no hoy):
+  si no, el plazo contaba desde el día en que se cargaba el dato. Para hoy está el botón "Ahora".
 - **Medicación de una enfermedad o intervención**: `medicaciones.enfermedad_id` o
   `intervencion_id` (como mucho uno: lo frena `prepararMedicacion`). Al asociarla desde la API,
   `validarVinculo` (`lib/db.js`) exige que sea de la misma mascota y esté activa (400 si no). Una
@@ -160,6 +167,12 @@ falla no marca nada y reintenta a los 15 min. `services/mailer.js` sólo envía 
 **y** `MAIL_USER`; sin eso no se manda **ni se marca** nada (antes se marcaban dosis simuladas y se
 perdían los avisos). `POST /api/notificaciones/probar` corre el proceso en el momento para el
 usuario logueado. Una sola instancia de pm2: con varias, cada una mandaría los avisos.
+
+La medicación **cada N horas** no entra en ese resumen diario: el mismo cron le manda al dueño un
+correo ("Es hora de la dosis") cuando llega `proxima_fecha` + `proxima_hora`, sin mirar `aviso_hora`
+ni `aviso_dias` (sí `aviso_activo` y `aviso_email`), y marca `notificado = 1`. Una dosis de hace
+más de un día ya no se avisa. La regla es pura y está testeada: `tocaDosisPorHora`
+(`services/avisos.js`).
 
 ### Frontend (`public/`)
 HTML + JS sin build. `public/` se sirve **tal cual y sin sesión**: todo lo que se ponga ahí es

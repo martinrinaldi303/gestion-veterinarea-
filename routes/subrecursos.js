@@ -2,7 +2,7 @@ const express = require('express');
 const pool = require('../db/pool');
 const { requireAuth } = require('../middleware/auth');
 const { SPEC, TIPOS_MEDICACION, prepararMedicacion, conMedicaciones } = require('../lib/modelos');
-const { procesarCampos } = require('../lib/campos');
+const { procesarCampos, errorValidacion } = require('../lib/campos');
 const {
   noEncontrado,
   idValido,
@@ -16,7 +16,9 @@ const {
   validarVinculo,
   sincronizarPeso,
 } = require('../lib/db');
-const { hoyISO, sumarFrecuencia } = require('../services/fechas');
+const config = require('../config');
+const { proximaDosis, momento } = require('../services/fechas');
+const { ahoraEn } = require('../services/avisos');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -79,7 +81,9 @@ for (const [tabla, def] of Object.entries(RECURSOS)) {
       let datos = procesarCampos(def.spec, req.body, { parcial: true });
       if (def.preparar) datos = def.preparar(datos, actual);
       if (def.validarEdicion) await def.validarEdicion(pool, actual, datos);
-      const extras = def.reiniciarAviso && 'proxima_fecha' in datos ? ['notificado = 0'] : [];
+      // Si cambia la próxima dosis (fecha u hora), su aviso vuelve a quedar pendiente.
+      const cambia = (c) => c in datos && (datos[c] || null) !== (actual[c] || null);
+      const extras = def.reiniciarAviso && (cambia('proxima_fecha') || cambia('proxima_hora')) ? ['notificado = 0'] : [];
 
       await enTransaccion(async (conn) => {
         await actualizar(conn, tabla, id, datos, extras);
@@ -108,33 +112,39 @@ for (const [tabla, def] of Object.entries(RECURSOS)) {
   });
 }
 
-// Registrar una dosis aplicada: queda en el historial y se reprograma la próxima
-// según la frecuencia. Una fecha vieja sólo suma historial (no mueve el plan).
+// Registrar una dosis aplicada: queda en el historial y se reprograma la próxima según la
+// frecuencia, contando desde ESA aplicación (fecha y, si es cada N horas, hora). Una aplicación
+// anterior a la última sólo suma historial (no mueve el plan). Sin fecha: ahora (en TZ_CRON).
 router.post('/medicaciones/:id/aplicar', async (req, res, next) => {
   try {
     const id = idValido(req.params.id);
     const med = id && (await registroDe(pool, 'medicaciones', req.user.id, id));
     if (!med || !med.activo) throw noEncontrado('Medicación no encontrada');
 
-    const { fecha } = procesarCampos({ fecha: { tipo: 'fecha', etiqueta: 'Fecha' } }, req.body, {
-      parcial: true,
-    });
-    const aplicada = fecha || hoyISO();
-    const moverPlan = aplicada >= med.fecha_aplicacion;
-    const proxima = moverPlan
-      ? sumarFrecuencia(aplicada, med.frecuencia_valor, med.frecuencia_unidad)
-      : med.proxima_fecha;
+    const { fecha, hora } = procesarCampos(
+      { fecha: { tipo: 'fecha', etiqueta: 'Fecha' }, hora: { tipo: 'hora', etiqueta: 'Hora' } },
+      req.body,
+      { parcial: true }
+    );
+    const ahora = ahoraEn(config.notificaciones.tz);
+    const porHoras = med.frecuencia_unidad === 'horas';
+    const aplicada = fecha || ahora.fecha;
+    const horaAplicada = porHoras ? hora || (fecha ? null : ahora.hora) : null;
+    if (porHoras && !horaAplicada) {
+      throw errorValidacion('Indicá la hora en que se aplicó: la próxima dosis se cuenta desde ahí.');
+    }
+
+    const moverPlan = momento(aplicada, horaAplicada) >= momento(med.fecha_aplicacion, med.hora_aplicacion);
+    const p = moverPlan ? proximaDosis(aplicada, horaAplicada, med.frecuencia_valor, med.frecuencia_unidad) : null;
+    const plan = moverPlan
+      ? { fecha_aplicacion: aplicada, hora_aplicacion: horaAplicada, proxima_fecha: p ? p.fecha : null, proxima_hora: p ? p.hora : null }
+      : { fecha_aplicacion: med.fecha_aplicacion, hora_aplicacion: med.hora_aplicacion, proxima_fecha: med.proxima_fecha, proxima_hora: med.proxima_hora };
 
     await enTransaccion(async (conn) => {
-      await insertar(conn, 'dosis_aplicadas', { medicacion_id: id, fecha: aplicada });
-      if (moverPlan) {
-        await conn.query(
-          'UPDATE medicaciones SET fecha_aplicacion = ?, proxima_fecha = ?, notificado = 0 WHERE id = ?',
-          [aplicada, proxima, id]
-        );
-      }
+      await insertar(conn, 'dosis_aplicadas', { medicacion_id: id, fecha: aplicada, hora: horaAplicada });
+      if (moverPlan) await actualizar(conn, 'medicaciones', id, plan, ['notificado = 0']);
     });
-    res.json({ ok: true, fecha_aplicacion: moverPlan ? aplicada : med.fecha_aplicacion, proxima_fecha: proxima });
+    res.json({ ok: true, ...plan });
   } catch (e) {
     next(e);
   }
@@ -152,7 +162,7 @@ router.get('/medicaciones', async (req, res, next) => {
        LEFT JOIN intervenciones i ON i.id = md.intervencion_id AND i.mascota_id = md.mascota_id AND i.activo = 1
        WHERE m.usuario_id = ? AND m.activo = 1 AND m.fecha_deceso IS NULL AND md.activo = 1
          ${tipo ? 'AND md.tipo = ?' : ''}
-       ORDER BY md.proxima_fecha IS NULL, md.proxima_fecha, m.nombre`,
+       ORDER BY md.proxima_fecha IS NULL, md.proxima_fecha, md.proxima_hora, m.nombre`,
       tipo ? [req.user.id, tipo] : [req.user.id]
     );
     res.json(rows);

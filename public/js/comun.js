@@ -79,18 +79,34 @@
   }
 
   // Estado de una próxima dosis: siempre ícono + texto (nunca sólo color).
-  function estadoDosis(proxima) {
+  const minutosDe = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+
+  // hora: la de la próxima dosis si es cada N horas (con la hora de esta PC se ve si ya pasó y
+  // por cuánto: "Atrasada 3 h" aunque haya sido ayer a la noche).
+  function estadoDosis(proxima, hora) {
     const d = diasHasta(proxima);
-    if (d == null) return { clase: 'neutra', texto: 'Sin próxima fecha', icono: 'remove', dias: null };
-    if (d < 0) return { clase: 'critico', texto: `Atrasada ${-d} ${d === -1 ? 'día' : 'días'}`, icono: 'error', dias: d };
-    if (d === 0) return { clase: 'aviso', texto: 'Hoy', icono: 'schedule', dias: d };
-    if (d <= 7) return { clase: 'aviso', texto: d === 1 ? 'Mañana' : `En ${d} días`, icono: 'schedule', dias: d };
-    return { clase: 'ok', texto: `En ${d} días`, icono: 'event_upcoming', dias: d };
+    if (d == null) return { clase: 'neutra', texto: 'Sin próxima fecha', icono: 'remove', dias: null, atrasada: false };
+    if (hora && (d === 0 || d === -1)) {
+      const tarde = minutosDe(Fechas.horaActual()) - (minutosDe(hora) + d * 1440);
+      if (tarde < 0) return { clase: 'aviso', texto: `Hoy ${hora}`, icono: 'schedule', dias: d, atrasada: false };
+      if (tarde < 1440) {
+        const texto = tarde < 60 ? `Atrasada ${tarde} min` : `Atrasada ${Math.floor(tarde / 60)} h`;
+        return { clase: 'critico', texto, icono: 'error', dias: d, atrasada: true };
+      }
+    }
+    if (hora && d === 1) return { clase: 'aviso', texto: `Mañana ${hora}`, icono: 'schedule', dias: d, atrasada: false };
+    if (d < 0) return { clase: 'critico', texto: `Atrasada ${-d} ${d === -1 ? 'día' : 'días'}`, icono: 'error', dias: d, atrasada: true };
+    if (d === 0) return { clase: 'aviso', texto: 'Hoy', icono: 'schedule', dias: d, atrasada: false };
+    if (d <= 7) return { clase: 'aviso', texto: d === 1 ? 'Mañana' : `En ${d} días`, icono: 'schedule', dias: d, atrasada: false };
+    return { clase: 'ok', texto: `En ${d} días`, icono: 'event_upcoming', dias: d, atrasada: false };
   }
-  const insigniaDosis = (proxima) => {
-    const e = estadoDosis(proxima);
+  const insigniaDosis = (proxima, hora) => {
+    const e = estadoDosis(proxima, hora);
     return insignia(e.texto, e.clase, e.icono);
   };
+
+  // '15/11/2026' o '15/11/2026 13:00' (la hora sólo la tienen las medicaciones cada N horas).
+  const fechaYHora = (iso, hora) => (iso ? `${fecha(iso)}${hora ? ` ${hora}` : ''}` : '—');
 
   function avatarMascota(m, clases = 'w-12 h-12') {
     if (m.foto_url) {
@@ -355,16 +371,20 @@
   // intervención con todo lo que se le indicó. `lista` es el estado y se modifica en el lugar.
   // Al escribir no se repinta (no se pierde el foco); al agregar o quitar se repinta sólo `cont`.
   const OPC_TIPO_MED = [['antiparasitario', 'Antiparasitario'], ['vacuna', 'Vacuna'], ['tratamiento', 'Tratamiento'], ['otro', 'Otro']];
-  const OPC_UNIDAD_MED = [['dias', 'días'], ['semanas', 'semanas'], ['meses', 'meses'], ['anios', 'años']];
+  const OPC_UNIDAD_MED = [['horas', 'horas'], ['dias', 'días'], ['semanas', 'semanas'], ['meses', 'meses'], ['anios', 'años']];
   let editoresMed = 0;
 
-  // Próxima dosis calculada con la misma regla que el servidor (services/fechas.js).
+  // Próxima dosis calculada con la misma regla que el servidor (services/fechas.js): desde la
+  // última aplicación (y su hora, si es cada N horas).
   // Un solo <span> de texto: el contenedor es flex y si no cada pedazo queda en su columna.
   function textoProximaDosis(md) {
-    const prox = Fechas.sumarFrecuencia(md.fecha_aplicacion, md.frecuencia_valor, md.frecuencia_unidad);
-    if (prox) {
-      const d = Fechas.diasEntre(Fechas.hoyISO(), prox);
-      return `${icono('event', '', 16)}<span>Próxima dosis: <strong class="num">${fecha(prox)}</strong> (${relativo(d)}). Te avisamos por correo.</span>`;
+    const p = Fechas.proximaDosis(md.fecha_aplicacion, md.hora_aplicacion, md.frecuencia_valor, md.frecuencia_unidad);
+    if (p) {
+      const d = Fechas.diasEntre(Fechas.hoyISO(), p.fecha);
+      return `${icono('event', '', 16)}<span>Próxima dosis: <strong class="num">${fechaYHora(p.fecha, p.hora)}</strong> (${relativo(d)}). Te avisamos por correo${p.hora ? ' a esa hora' : ''}.</span>`;
+    }
+    if (md.frecuencia_valor && Fechas.esPorHoras(md.frecuencia_unidad)) {
+      return `${icono('info', '', 16)}<span>Completá la fecha y la hora de la última aplicación: la próxima dosis se cuenta desde ahí.</span>`;
     }
     if (md.frecuencia_valor) return `${icono('info', '', 16)}<span>Completá la fecha de la última aplicación para calcular la próxima dosis.</span>`;
     return `${icono('info', '', 16)}<span>Sin frecuencia: no se programa la próxima dosis.</span>`;
@@ -395,7 +415,18 @@
               <select class="entrada flex-1" data-i="${i}" data-campo="frecuencia_unidad" aria-label="Unidad">${OPC_UNIDAD_MED.map(([v, t]) => `<option value="${v}" ${v === md.frecuencia_unidad ? 'selected' : ''}>${t}</option>`).join('')}</select>
             </div>
           </div>
-          ${campo({ nombre: 'fecha_aplicacion', etiqueta: 'Última aplicación', tipo: 'date', requerido: true, attrs: `max="${Fechas.hoyISO()}"` }, md.fecha_aplicacion)}
+          <div class="campo">
+            <div class="flex items-center justify-between gap-2">
+              <label for="${uid}-ult-${i}" class="rotulo">Última aplicación <span class="text-error">*</span></label>
+              <button type="button" class="btn btn-fantasma btn-sm -my-1" data-ahora-md="${i}" title="Poner la fecha y la hora de ahora">${icono('schedule', '', 16)}Ahora</button>
+            </div>
+            <div class="flex gap-2">
+              <input id="${uid}-ult-${i}" type="date" class="entrada flex-1 min-w-0" value="${esc(md.fecha_aplicacion)}" max="${Fechas.hoyISO()}" required data-i="${i}" data-campo="fecha_aplicacion">
+              <div class="w-[8.75rem] shrink-0" data-hora-de="${i}" ${Fechas.esPorHoras(md.frecuencia_unidad) ? '' : 'hidden'}>
+                <input type="time" class="entrada" value="${esc(md.hora_aplicacion)}" data-i="${i}" data-campo="hora_aplicacion" aria-label="Hora de la última aplicación">
+              </div>
+            </div>
+          </div>
           <p class="sm:self-end flex items-start gap-1.5 text-body-sm text-on-surface-variant pb-2" data-prox="${i}">${textoProximaDosis(md)}</p>
         </div>
       </div>`;
@@ -414,7 +445,9 @@
 
     // Agrega una (con los valores de una plantilla, si vienen) y deja el nombre listo para escribir.
     function sumar(valores = {}) {
-      lista.push({ tipo: 'tratamiento', nombre: '', dosis: '', frecuencia_valor: '', frecuencia_unidad: 'dias', fecha_aplicacion: Fechas.hoyISO(), ...nueva, ...valores });
+      // Sin fecha por defecto: el reloj de la próxima dosis cuenta desde la última aplicación real,
+      // no desde el día en que se carga (para hoy está el botón "Ahora").
+      lista.push({ tipo: 'tratamiento', nombre: '', dosis: '', frecuencia_valor: '', frecuencia_unidad: 'dias', fecha_aplicacion: '', hora_aplicacion: '', ...nueva, ...valores });
       pintar();
       const nombre = cont.querySelector(`[data-i="${lista.length - 1}"][data-campo="nombre"]`);
       if (nombre) {
@@ -428,6 +461,9 @@
       if (!el || !cont.contains(el)) return;
       const i = Number(el.dataset.i);
       lista[i][el.dataset.campo] = el.value;
+      if (el.dataset.campo === 'frecuencia_unidad') {
+        cont.querySelector(`[data-hora-de="${i}"]`).hidden = !Fechas.esPorHoras(el.value);
+      }
       const prox = cont.querySelector(`[data-prox="${i}"]`);
       if (prox) prox.innerHTML = textoProximaDosis(lista[i]);
     }
@@ -440,6 +476,15 @@
         lista.splice(Number(b.dataset.quitarMd), 1);
         pintar();
       } else if ('agregarMd' in b.dataset) sumar();
+      else if (b.dataset.ahoraMd !== undefined) {
+        const i = Number(b.dataset.ahoraMd);
+        const valores = { fecha_aplicacion: Fechas.hoyISO(), hora_aplicacion: Fechas.horaActual() };
+        Object.entries(valores).forEach(([campo, v]) => {
+          lista[i][campo] = v;
+          cont.querySelector(`[data-i="${i}"][data-campo="${campo}"]`).value = v;
+        });
+        cont.querySelector(`[data-prox="${i}"]`).innerHTML = textoProximaDosis(lista[i]);
+      }
     });
 
     pintar();
@@ -454,6 +499,9 @@
       const p = `${prefijo} ${i + 1}`;
       if (!String(md.nombre || '').trim()) return `${p}: falta el nombre.`;
       if (!md.fecha_aplicacion) return `${p}: falta la última aplicación.`;
+      if (md.frecuencia_valor && Fechas.esPorHoras(md.frecuencia_unidad) && !md.hora_aplicacion) {
+        return `${p}: falta la hora de la última aplicación (la próxima dosis se cuenta desde ahí).`;
+      }
       if (md.frecuencia_valor && !(Number(md.frecuencia_valor) >= 1 && Number.isInteger(Number(md.frecuencia_valor)))) {
         return `${p}: "cada cuánto" tiene que ser un número entero.`;
       }
@@ -470,6 +518,7 @@
       frecuencia_valor: md.frecuencia_valor,
       frecuencia_unidad: md.frecuencia_valor ? md.frecuencia_unidad : '',
       fecha_aplicacion: md.fecha_aplicacion,
+      hora_aplicacion: md.frecuencia_valor && Fechas.esPorHoras(md.frecuencia_unidad) ? md.hora_aplicacion : '',
     }));
   }
 
@@ -733,7 +782,7 @@
           attrs: 'autocomplete="email" maxlength="255"',
           ayuda: `Si lo dejás vacío, llegan a ${esc(a.emailCuenta)}.`,
         },
-        { nombre: 'hora', etiqueta: 'Hora del aviso', tipo: 'time', requerido: true, attrs: 'step="300"', ayuda: 'Hora de Argentina.' },
+        { nombre: 'hora', etiqueta: 'Hora del aviso', tipo: 'time', requerido: true, attrs: 'step="300"', ayuda: 'Hora de Argentina. La medicación cada tantas horas avisa aparte, a la hora de cada dosis.' },
         { nombre: 'dias', etiqueta: 'Anticipación', tipo: 'select', opciones: a.opcionesDias.map((d) => [String(d), TEXTO_DIAS[d] || `${d} días antes`]) },
       ],
       valores: { activo: a.activo ? '1' : '0', email: a.email, hora: a.hora, dias: String(a.dias) },
@@ -967,6 +1016,13 @@
   function registrarDosis(med) {
     return new Promise((resolve) => {
       const frec = Fechas.describirFrecuencia(med.frecuencia_valor, med.frecuencia_unidad);
+      // Cada N horas: la próxima se cuenta desde la fecha Y la hora de esta aplicación.
+      const porHoras = Boolean(frec) && Fechas.esPorHoras(med.frecuencia_unidad);
+      const ayuda = porHoras
+        ? `La próxima dosis se cuenta desde esta fecha y hora (${frec}) y te avisamos por correo a esa hora.`
+        : frec
+          ? `La próxima dosis se programa sola (${frec}) y se vuelve a avisar por correo.`
+          : 'Esta medicación no tiene frecuencia cargada, así que la próxima dosis queda sin fecha.';
       formularioModal({
         titulo: 'Registrar dosis aplicada',
         subtitulo: `${esc(med.nombre)}${med.mascota ? ` · ${esc(med.mascota)}` : ''}`,
@@ -976,19 +1032,18 @@
             etiqueta: 'Fecha en que se aplicó',
             tipo: 'date',
             requerido: true,
-            ancho: 'completo',
+            ancho: porHoras ? '' : 'completo',
             attrs: `max="${Fechas.hoyISO()}"`,
-            ayuda: frec
-              ? `La próxima dosis se programa sola (${frec}) y se vuelve a avisar por correo.`
-              : 'Esta medicación no tiene frecuencia cargada, así que la próxima dosis queda sin fecha.',
+            ayuda: porHoras ? '' : ayuda,
           },
+          ...(porHoras ? [{ nombre: 'hora', etiqueta: 'Hora', tipo: 'time', requerido: true, ayuda }] : []),
         ],
-        valores: { fecha: Fechas.hoyISO() },
+        valores: { fecha: Fechas.hoyISO(), hora: Fechas.horaActual() },
         enviar: 'Registrar dosis',
         alCerrar: () => resolve(false),
         alEnviar: async (d) => {
           const r = await api(`/api/medicaciones/${med.id}/aplicar`, { metodo: 'POST', cuerpo: d });
-          avisar(r.proxima_fecha ? `Dosis registrada. Próxima: ${fecha(r.proxima_fecha)}.` : 'Dosis registrada.');
+          avisar(r.proxima_fecha ? `Dosis registrada. Próxima: ${fechaYHora(r.proxima_fecha, r.proxima_hora)}.` : 'Dosis registrada.');
           resolve(true);
         },
       });
@@ -996,7 +1051,7 @@
   }
 
   window.UI = {
-    Estado, esc, fecha, fechaLarga, diasHasta, relativo, edadTexto, numero, kg, tipoLegible, ICONO_TIPO,
+    Estado, esc, fecha, fechaYHora, fechaLarga, diasHasta, relativo, edadTexto, numero, kg, tipoLegible, ICONO_TIPO,
     normalizar, icono, insignia, estadoDosis, insigniaDosis, avatarMascota, cargando, estadoVacio,
     api, ErrorApi, avisar, abrirModal, confirmar, formularioModal, htmlCampo, abrirMenu, cerrarMenus,
     editorMedicaciones, validarMedicaciones, medicacionesParaEnviar, textoProximaDosis,

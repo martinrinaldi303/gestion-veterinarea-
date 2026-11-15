@@ -17,6 +17,9 @@ const COLUMNAS = [
   { tabla: 'medicaciones', columna: 'frecuencia_unidad', definicion: 'VARCHAR(10) NULL AFTER frecuencia_valor' },
   { tabla: 'medicaciones', columna: 'enfermedad_id', definicion: 'INT NULL AFTER mascota_id' },
   { tabla: 'medicaciones', columna: 'intervencion_id', definicion: 'INT NULL AFTER enfermedad_id' },
+  { tabla: 'medicaciones', columna: 'hora_aplicacion', definicion: 'CHAR(5) NULL AFTER fecha_aplicacion' },
+  { tabla: 'medicaciones', columna: 'proxima_hora', definicion: 'CHAR(5) NULL AFTER proxima_fecha' },
+  { tabla: 'dosis_aplicadas', columna: 'hora', definicion: 'CHAR(5) NULL AFTER fecha' },
 ];
 
 // Columnas que pasaron de NOT NULL a NULL.
