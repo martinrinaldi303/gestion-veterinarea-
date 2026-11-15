@@ -29,7 +29,9 @@ Se migra sola al arrancar (`db/migraciones.js`). Columnas nuevas, todas aceptan 
 - `dosis_aplicadas`: `hora`
 
 No cambia ningún dato existente. La 1.0.0 funciona igual con la base ya migrada: para volver
-atrás alcanza con subir la versión anterior, sin tocar la base.
+atrás alcanza con subir la versión anterior, sin tocar la base. Mientras tanto, la 1.0.0 no
+reprograma las medicaciones cada N horas: al registrarles una dosis quedan sin próxima fecha
+hasta volver a la 1.1.0 y editarlas.
 
 ### Para el deploy
 
