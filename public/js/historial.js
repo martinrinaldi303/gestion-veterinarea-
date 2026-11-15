@@ -119,6 +119,7 @@
       </nav>
       <div class="flex flex-wrap items-center gap-2">
         <button type="button" class="btn btn-secundario" data-imprimir aria-label="Imprimir ficha" title="Imprimir ficha">${icono('print')}<span class="hidden sm:inline">Imprimir ficha</span></button>
+        <button type="button" class="btn btn-secundario" data-compartir-ficha aria-label="Compartir por link o QR" title="Compartir por link o QR">${icono('share')}<span class="hidden sm:inline">Compartir</span></button>
         <button type="button" class="btn btn-secundario" data-editar aria-label="Editar datos" title="Editar datos">${icono('edit')}<span class="hidden sm:inline">Editar</span></button>
         <button type="button" class="btn btn-primario" data-nuevo aria-haspopup="menu" aria-expanded="false">${icono('add')}Nuevo registro${icono('expand_more')}</button>
         <button type="button" class="btn btn-secundario btn-icono" data-mas aria-haspopup="menu" aria-expanded="false" aria-label="Más acciones">${icono('more_vert')}</button>
@@ -420,7 +421,7 @@
       'vaccines',
       'Carnet de vacunación',
       'Vacunas aplicadas, próximos vencimientos y el carnet escaneado',
-      `${botonAgregar('vacuna', 'Agregar vacuna', 'add_task')}<button type="button" class="btn btn-secundario btn-sm" data-imprimir-carnet>${icono('print')}Imprimir carnet</button>`,
+      `${botonAgregar('vacuna', 'Agregar vacuna', 'add_task')}<button type="button" class="btn btn-secundario btn-sm" data-imprimir-carnet>${icono('print')}Imprimir carnet</button><button type="button" class="btn btn-secundario btn-sm" data-compartir-carnet>${icono('share')}Compartir carnet</button>`,
       `${encabezadoImpresion}<div class="flex flex-col gap-5">${tabla}${historial}${escaneados}</div>`
     );
   }
@@ -758,6 +759,161 @@
     return null;
   }
 
+  // ------------------------------------------------------------ compartir (link y QR)
+  // Un link de sólo lectura que se abre sin cuenta: el carnet de vacunación o la ficha completa
+  // (routes/compartir.js). Hay como mucho uno activo por alcance; dejar de compartir lo corta.
+  const ALCANCES_COMPARTIR = [
+    { id: 'carnet', titulo: 'Carnet de vacunación', icono: 'vaccines', texto: 'Vacunas, vencimientos y el carnet escaneado. Para la guardería, la peluquería, un viaje o una adopción.' },
+    { id: 'ficha', titulo: 'Ficha completa', icono: 'description', texto: 'Además: medicación, enfermedades, cirugías, peso y observaciones. Para otro veterinario o quien la cuide.' },
+  ];
+
+  async function bajarQR(link) {
+    const svg = link.qr.replace('<svg ', '<svg width="900" height="900" ');
+    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    try {
+      const img = new Image();
+      await new Promise((listo, error) => { img.onload = listo; img.onerror = error; img.src = url; });
+      const c = document.createElement('canvas');
+      c.width = 1000;
+      c.height = 1160;
+      const g = c.getContext('2d');
+      g.fillStyle = '#ffffff';
+      g.fillRect(0, 0, c.width, c.height);
+      g.imageSmoothingEnabled = false;
+      g.drawImage(img, 50, 50, 900, 900);
+      g.textAlign = 'center';
+      g.fillStyle = '#131e1c';
+      g.font = '600 46px Inter, system-ui, sans-serif';
+      g.fillText(link.titulo, 500, 1030, 920);
+      g.fillStyle = '#3e4944';
+      g.font = '32px Inter, system-ui, sans-serif';
+      g.fillText('Escaneá el código para verlo · Mi Fauna', 500, 1090, 920);
+      const blob = await new Promise((listo) => c.toBlob(listo, 'image/png'));
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `qr-${UI.normalizar(F.mascota.nombre).replace(/[^a-z0-9]+/g, '-') || 'mascota'}-${link.alcance}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  async function copiar(texto, input) {
+    try {
+      await navigator.clipboard.writeText(texto);
+    } catch (e) {
+      input.select(); // sin permiso de portapapeles: queda seleccionado para copiarlo a mano
+      document.execCommand('copy');
+    }
+    avisar('Link copiado.');
+  }
+
+  async function abrirCompartir(alcanceInicial) {
+    const m = F.mascota;
+    let alcance = alcanceInicial;
+    let links = [];
+    const modal = UI.abrirModal({
+      titulo: `Compartir a ${m.nombre}`,
+      subtitulo: 'Quien tenga el link o escanee el QR lo ve sin cuenta y sin poder cambiar nada. Siempre muestra lo último que cargaste.',
+      cuerpo: '<div data-panel-compartir></div>',
+    });
+    const raiz = modal.cuerpo.querySelector('[data-panel-compartir]');
+    raiz.innerHTML = cargando('Buscando tus links...');
+    try {
+      links = await api(`/api/mascotas/${id}/compartidos`);
+    } catch (e) {
+      raiz.innerHTML = `<p class="text-body-md text-error">${esc(e.message)}</p>`;
+      return;
+    }
+
+    const actual = () => links.find((l) => l.alcance === alcance);
+
+    function resultado(l) {
+      const textoWhatsapp = encodeURIComponent(`${l.titulo}: ${l.url}`);
+      return `<div class="flex flex-col sm:flex-row gap-5 items-center sm:items-start">
+        <div class="w-44 h-44 shrink-0 rounded-xl bg-white p-2 border border-borde [&>svg]:w-full [&>svg]:h-full" role="img" aria-label="Código QR del link">${l.qr}</div>
+        <div class="flex flex-col gap-3 w-full min-w-0">
+          <div class="campo">
+            <label for="link-compartido">Link</label>
+            <div class="flex gap-2">
+              <input id="link-compartido" class="entrada flex-1 min-w-0" readonly value="${esc(l.url)}">
+              <button type="button" class="btn btn-secundario shrink-0" data-copiar>${icono('content_copy')}Copiar</button>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <a class="btn btn-primario btn-sm" href="https://wa.me/?text=${textoWhatsapp}" target="_blank" rel="noopener noreferrer">${icono('chat')}WhatsApp</a>
+            ${navigator.share ? `<button type="button" class="btn btn-secundario btn-sm" data-nativo>${icono('ios_share')}Compartir</button>` : ''}
+            <button type="button" class="btn btn-secundario btn-sm" data-bajar-qr>${icono('qr_code_2')}Descargar QR</button>
+            <a class="btn btn-fantasma btn-sm" href="${esc(l.url)}" target="_blank" rel="noopener">${icono('open_in_new')}Ver</a>
+          </div>
+          <p class="text-body-sm text-on-surface-variant">${l.vistas ? `Lo abrieron ${plural(l.vistas, 'vez', 'veces')}` : 'Todavía nadie lo abrió'} · creado el ${fecha(l.creado_en)}</p>
+          <button type="button" class="btn btn-fantasma btn-sm self-start text-error" data-cortar>${icono('link_off')}Dejar de compartir</button>
+        </div>
+      </div>`;
+    }
+
+    function pintarPanel() {
+      const l = actual();
+      raiz.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2" role="radiogroup" aria-label="Qué compartir">${ALCANCES_COMPARTIR.map(
+        (a) => `<button type="button" role="radio" aria-checked="${a.id === alcance}" data-alcance="${a.id}"
+            class="text-left p-3 rounded-xl border foco ${a.id === alcance ? 'border-primary bg-primary/10' : 'border-borde hover:bg-surface-container-low'}">
+            <span class="flex items-center gap-2 text-label-md flex-wrap">${icono(a.icono, 'text-primary', 20)}${a.titulo}${links.some((x) => x.alcance === a.id) ? insignia('Compartido', 'ok') : ''}</span>
+            <span class="block text-body-sm text-on-surface-variant mt-1">${a.texto}</span>
+          </button>`
+      ).join('')}</div>
+      <div class="mt-5 pt-5 border-t border-borde">${
+        l
+          ? resultado(l)
+          : `<div class="flex flex-col items-start gap-3">
+              <p class="text-body-md text-on-surface-variant">Todavía no compartiste ${alcance === 'ficha' ? 'la ficha completa' : 'el carnet de vacunación'}.</p>
+              <button type="button" class="btn btn-primario" data-crear>${icono('qr_code_2')}Crear link y QR</button>
+            </div>`
+      }</div>`;
+    }
+
+    raiz.addEventListener('click', async (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      const l = actual();
+      try {
+        if (b.dataset.alcance) {
+          alcance = b.dataset.alcance;
+          pintarPanel();
+          raiz.querySelector(`[data-alcance="${alcance}"]`).focus();
+        } else if ('crear' in b.dataset) {
+          b.disabled = true;
+          links.push(await api(`/api/mascotas/${id}/compartidos`, { metodo: 'POST', cuerpo: { alcance } }));
+          pintarPanel();
+        } else if ('copiar' in b.dataset) {
+          await copiar(l.url, raiz.querySelector('#link-compartido'));
+        } else if ('nativo' in b.dataset) {
+          await navigator.share({ title: l.titulo, text: l.titulo, url: l.url }).catch(() => {});
+        } else if ('bajarQr' in b.dataset) {
+          await bajarQR(l);
+        } else if ('cortar' in b.dataset) {
+          const ok = await confirmar({
+            titulo: 'Dejar de compartir',
+            texto: 'El link y el QR dejan de funcionar al instante, también para quien ya los tenga. Si después volvés a compartir, se crea uno nuevo.',
+            aceptar: 'Dejar de compartir',
+            peligro: true,
+          });
+          if (!ok) return;
+          await api(`/api/compartidos/${l.id}`, { metodo: 'DELETE' });
+          links = links.filter((x) => x.id !== l.id);
+          avisar('Listo: ese link ya no funciona.');
+          pintarPanel();
+        }
+      } catch (err) {
+        avisar(err.message, 'error');
+        b.disabled = false;
+      }
+    });
+    pintarPanel();
+  }
+
   // ------------------------------------------------------------ acciones
   const NOMBRE_TABLA = { medicaciones: 'esta medicación', enfermedades: 'este diagnóstico', intervenciones: 'esta intervención', pesos: 'este registro de peso' };
 
@@ -898,6 +1054,7 @@
     } else if ('imprimir' in d) window.print();
     else if ('imprimirCarnet' in d) imprimirCarnet();
     else if ('editar' in d) formMascota();
+    else if ('compartirFicha' in d || 'compartirCarnet' in d) abrirCompartir('carnet');
     else if ('nuevo' in d) menuNuevo(b);
     else if ('mas' in d) menuMas(b);
     else if (d.agregarMed) formMedicacion(null, 'tratamiento', d.agregarMed);

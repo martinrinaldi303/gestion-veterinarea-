@@ -24,8 +24,11 @@ app.get('/app', (req, res) => res.redirect('/app.html'));
 // La misma lógica de fechas del servidor, para que el front calcule la próxima dosis igual.
 app.get('/js/fechas.js', (req, res) => res.sendFile(path.join(__dirname, 'services', 'fechas.js')));
 
-// 2) Estado del sistema, también sin sesión.
+// 2) Estado del sistema y links compartidos de una mascota (/c/:token y /api/compartido/...),
+//    también sin sesión: quien abre un link compartido no tiene cuenta.
 app.use('/api', require('./routes/salud'));
+const compartir = require('./routes/compartir');
+app.use(compartir.publico);
 
 // 3) Sesión + passport (desde acá cada pedido puede tocar la base).
 app.use(express.json({ limit: '1mb' }));
@@ -51,6 +54,7 @@ app.use('/api', require('./routes/asistente'));
 app.use('/api', require('./routes/notificaciones'));
 app.use('/api', require('./routes/avisos')); // preferencias de avisos de cada usuario
 app.use('/api', require('./routes/red'));
+app.use('/api', compartir.privado); // el dueño crea y corta sus links
 app.use('/api', require('./routes/admin')); // /api/admin/*: sólo administradores
 app.use('/api', (req, res) => res.status(404).json({ error: 'Ruta no encontrada' }));
 

@@ -76,4 +76,27 @@ function borrarArchivo(nombre) {
   if (nombre) fs.unlink(rutaArchivo(nombre), () => {});
 }
 
-module.exports = { subirImagen, subirCarnet, verificarFirma, rutaArchivo, borrarArchivo, errorSubida };
+// Manda un archivo de uploads/ (foto o carnet). Quien llama ya verificó que se puede ver.
+function enviarArchivo(res, next, nombre, encabezados = {}) {
+  res.sendFile(
+    rutaArchivo(nombre),
+    {
+      headers: {
+        'Cache-Control': 'private, max-age=604800',
+        'X-Content-Type-Options': 'nosniff',
+        ...encabezados,
+      },
+    },
+    (err) => {
+      if (!err || res.headersSent) return;
+      if (err.code === 'ENOENT') {
+        const e = new Error('Archivo no encontrado');
+        e.status = 404;
+        return next(e);
+      }
+      next(err);
+    }
+  );
+}
+
+module.exports = { subirImagen, subirCarnet, verificarFirma, rutaArchivo, borrarArchivo, errorSubida, enviarArchivo };

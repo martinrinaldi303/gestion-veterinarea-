@@ -1,6 +1,6 @@
 {
   "name": "gestion-veterinaria",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "App web para gestionar la medicación y salud de tus mascotas (Node.js + MySQL + Google OAuth)",
   "main": "server.js",
   "scripts": {

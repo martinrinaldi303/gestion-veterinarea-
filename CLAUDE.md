@@ -48,7 +48,9 @@ Los estáticos (`public/`) y `/api/salud` se montan **antes** de `express-sessio
 Las páginas HTML pasan antes por `lib/paginas.js`, que les agrega `?v=<hash de los JS y CSS>` a los
 `/js/*` y `/css/*` propios y las sirve con `no-cache`: en producción Cloudflare hace que el navegador
 guarde JS y CSS 4 horas, y sin la versión los usuarios seguían con el JS viejo después de un deploy.
-Una página HTML nueva va en `PAGINAS` de ese archivo.
+Una página HTML nueva va en `PAGINAS` de ese archivo. Los links compartidos (`/c/<token>` y
+`/api/compartido/...`, de `routes/compartir.js`) también se montan antes de la sesión: los abre gente
+sin cuenta, y después de la sesión los `requireAuth` de los routers de `/api` les responderían 401.
 `deserializeUser` consulta MySQL en cada pedido que trae cookie de sesión: si se montan después,
 con la base caída deja de cargar hasta el login y el CSS. `/api/salud` informa el estado de la base
 y qué métodos de ingreso hay.
@@ -137,6 +139,20 @@ de datos de ese archivo corren siempre, así que tienen que ser idempotentes.
   todo antes con `procesarLista` (`lib/campos.js`), indicando qué ítem falló ("Medicación 2: ...",
   "Enfermedad 1, medicación 2: ...").
 
+### Compartir la ficha por link y QR (`routes/compartir.js` + `lib/compartir.js`)
+El dueño crea un link de sólo lectura de una mascota: alcance `carnet` (vacunas, sus dosis y el
+carnet escaneado) o `ficha` (además medicación, enfermedades, intervenciones, peso y observaciones).
+Tabla `compartidos`: el `token` (24 bytes al azar en base64url, 32 caracteres) es la única llave;
+hay como mucho un link activo por alcance y dejar de compartirlo es `activo = 0` (corta también el
+QR). Un link deja de andar si la cuenta del dueño está suspendida. Qué datos salen lo decide
+`armarCompartido` (pura, testeada en `tests/compartir.test.js`): nunca usuario, ids internos,
+nombres de archivo en el disco ni `notificado`. La foto y el carnet escaneado se sirven por
+`/api/compartido/:token/...`, verificando que sean de esa mascota. Todo sale con
+`noindex` y `no-referrer`; `/c/:token` pone el nombre de la mascota en el `<title>` y `og:title`
+(es lo que muestra WhatsApp). El QR lo arma el servidor con `qrcode` (SVG) y el front lo puede
+bajar como PNG. La página pública es `compartido.html` + `js/compartido.js` y termina invitando a
+probar Mi Fauna. `lib/ficha.js` (`datosFicha`) carga la ficha para el dueño y para el link.
+
 ### Archivos: foto de la mascota y carnet de vacunación
 `services/subidas.js` (multer) guarda en `uploads/` (`UPLOADS_DIR`) con nombre UUID y extensión
 derivada del mimetype permitido; `verificarFirma` revisa los magic bytes. **Nunca** se sirven como
@@ -187,7 +203,9 @@ público (por eso el diseño de Stitch vive en `docs/stitch/`: `code.html`, `scr
 - **Páginas**: `index.html` (login; usa `/api/salud`), `app.html` + `js/app.js` (vistas por hash:
   `#dashboard`, `#mascotas` con el alta guiada, `#medicacion`, `#asistente` y `#admin`, que sólo se
   ve en el menú si `user.rol === 'admin'` y se refresca cada 5 s mientras está abierta) e `historial.html` +
-  `js/historial.js` (ficha de una mascota, `?id=N`; la pestaña va en el hash, p. ej. `#carnet`). La
+  `js/historial.js` (ficha de una mascota, `?id=N`; la pestaña va en el hash, p. ej. `#carnet`; el botón
+  "Compartir" abre el link y el QR) y `compartido.html` + `js/compartido.js` (lo que ve quien abre un
+  link compartido, sin cuenta ni carcasa). La
   ficha es el diseño de Stitch conectado a `GET /api/mascotas/:id`: se repinta entera y escucha los
   clics por delegación sobre `#contenido`.
 - `js/comun.js` (`window.UI`): `api()`, la carcasa (barra lateral, barra superior, buscador),

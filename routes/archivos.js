@@ -6,9 +6,9 @@ const {
   subirImagen,
   subirCarnet,
   verificarFirma,
-  rutaArchivo,
   borrarArchivo,
   errorSubida,
+  enviarArchivo,
 } = require('../services/subidas');
 
 const router = express.Router();
@@ -25,22 +25,6 @@ async function cargarMascota(req, res, next) {
   } catch (e) {
     next(e);
   }
-}
-
-function enviarArchivo(res, next, nombre, encabezados = {}) {
-  res.sendFile(
-    rutaArchivo(nombre),
-    {
-      headers: {
-        'Cache-Control': 'private, max-age=604800',
-        'X-Content-Type-Options': 'nosniff',
-        ...encabezados,
-      },
-    },
-    (err) => {
-      if (err && !res.headersSent) next(err.code === 'ENOENT' ? noEncontrado('Archivo no encontrado') : err);
-    }
-  );
 }
 
 // ---- Foto de la mascota ----

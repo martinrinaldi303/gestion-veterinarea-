@@ -130,3 +130,19 @@ CREATE TABLE IF NOT EXISTS carnets (
     REFERENCES mascotas(id) ON DELETE CASCADE,
   INDEX idx_carnet_mascota (mascota_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Links para compartir la ficha de una mascota (sin cuenta, de sólo lectura). El token es la
+-- llave: largo y aleatorio. Dejar de compartir = activo 0 (nada se borra).
+CREATE TABLE IF NOT EXISTS compartidos (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  mascota_id INT NOT NULL,
+  token VARCHAR(64) NOT NULL UNIQUE,
+  alcance VARCHAR(20) NOT NULL DEFAULT 'carnet', -- carnet / ficha
+  activo TINYINT(1) NOT NULL DEFAULT 1,
+  vistas INT NOT NULL DEFAULT 0,
+  ultima_vista DATETIME NULL,
+  creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_comp_mascota FOREIGN KEY (mascota_id)
+    REFERENCES mascotas(id) ON DELETE CASCADE,
+  INDEX idx_comp_mascota (mascota_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

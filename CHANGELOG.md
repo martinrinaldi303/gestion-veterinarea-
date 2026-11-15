@@ -1,5 +1,29 @@
 # Cambios
 
+## 1.2.0 (15/11/2026)
+
+### Novedades
+
+- **Compartir por link y QR** el carnet de vacunación o la ficha completa de una mascota, desde el
+  botón "Compartir" de la ficha (o "Compartir carnet").
+  - Se abre sin cuenta y es de sólo lectura. Siempre muestra lo último cargado.
+  - Se manda por WhatsApp o se copia el link, y el QR se descarga en PNG para imprimir.
+  - "Dejar de compartir" corta el link y el QR al instante. El dueño ve cuántas veces lo abrieron.
+  - La página compartida invita a probar Mi Fauna.
+- **Pantalla de entrada para celular**: dice qué es la app y muestra el botón de Google sin
+  scrollear. La marca visible pasa a ser Mi Fauna, y el link compartido muestra vista previa con
+  imagen.
+
+### Base de datos
+
+Tabla nueva `compartidos`. Se crea sola al arrancar (`db/schema.sql`), sin tocar datos existentes.
+
+### Para el deploy
+
+- Sin dependencias nuevas (`qrcode` ya estaba).
+- Si el `.env` del servidor tiene `MAIL_FROM` con "Gestión Veterinaria", cambiarlo a "Mi Fauna".
+- Los links usan `BASE_URL`: en el servidor tiene que ser `https://mifauna.miiaia.com`.
+
 ## 1.1.0 (15/11/2026)
 
 ### Novedades
