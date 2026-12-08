@@ -59,4 +59,13 @@ function tocaDosisPorHora(med, ahora) {
   return proxima >= `${ayer} ${ahora.hora}`;
 }
 
-module.exports = { RE_HORA, DIAS_PERMITIDOS, horaValida, ahoraEn, preferencias, debeAvisar, tocaDosisPorHora };
+// Recordatorio de alta: UN solo correo a quien entró hace 2 días o más y todavía no tiene ninguna
+// mascota (ni propia ni de su familia). Sale a su hora de avisos. creadoEn: 'YYYY-MM-DD'.
+const DIAS_RECORDATORIO_ALTA = 2;
+function tocaRecordatorioAlta({ creadoEn, yaRecordado, mascotas, activo }, pref, ahora) {
+  if (!activo || yaRecordado || mascotas > 0 || !creadoEn) return false;
+  const limite = new Date(Date.UTC(+creadoEn.slice(0, 4), +creadoEn.slice(5, 7) - 1, +creadoEn.slice(8, 10) + DIAS_RECORDATORIO_ALTA));
+  return ahora.fecha >= limite.toISOString().slice(0, 10) && ahora.hora >= pref.hora;
+}
+
+module.exports = { RE_HORA, DIAS_PERMITIDOS, horaValida, ahoraEn, preferencias, debeAvisar, tocaDosisPorHora, tocaRecordatorioAlta, DIAS_RECORDATORIO_ALTA };

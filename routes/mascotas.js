@@ -8,6 +8,7 @@ const {
   idValido,
   enTransaccion,
   mascotaDe,
+  soloDueno,
   insertar,
   actualizar,
   insertarMedicacion,
@@ -34,12 +35,17 @@ async function cargar(req) {
   return m;
 }
 
+async function nombreDueno(usuarioId) {
+  const [[u]] = await pool.query('SELECT nombre, email FROM usuarios WHERE id = ?', [usuarioId]);
+  return u ? u.nombre || u.email : null;
+}
+
 // Lista de mascotas con resumen (próxima dosis, cantidad de medicaciones/enfermedades)
 router.get('/mascotas', async (req, res, next) => {
   try {
     const incluirBaja = req.query.incluirBaja === '1';
     const [rows] = await pool.query(
-      `SELECT m.*,
+      `SELECT m.*, a.es_dueno, IF(a.es_dueno = 1, NULL, u.nombre) AS dueno,
          (SELECT MIN(md.proxima_fecha) FROM medicaciones md
            WHERE md.mascota_id = m.id AND md.activo = 1 AND md.proxima_fecha IS NOT NULL) AS proxima_dosis,
          (SELECT COUNT(*) FROM medicaciones md
@@ -47,7 +53,9 @@ router.get('/mascotas', async (req, res, next) => {
          (SELECT COUNT(*) FROM enfermedades e
            WHERE e.mascota_id = m.id AND e.activo = 1 AND e.estado <> 'tratada') AS cant_enfermedades
        FROM mascotas m
-       WHERE m.usuario_id = ? ${incluirBaja ? '' : 'AND m.activo = 1 AND m.fecha_deceso IS NULL'}
+       JOIN acceso_mascotas a ON a.mascota_id = m.id AND a.usuario_id = ?
+       JOIN usuarios u ON u.id = m.usuario_id
+       WHERE 1 = 1 ${incluirBaja ? '' : 'AND m.activo = 1 AND m.fecha_deceso IS NULL'}
        ORDER BY (m.activo = 1 AND m.fecha_deceso IS NULL) DESC, m.nombre`,
       [req.user.id]
     );
@@ -63,7 +71,7 @@ router.get('/mascotas/:id', async (req, res, next) => {
     const m = await cargar(req);
     const { medicaciones, enfermedades, intervenciones, pesos, carnets, aplicaciones } = await datosFicha(pool, m.id);
     res.json({
-      mascota: aPublica(m),
+      mascota: { ...aPublica(m), es_dueno: Number(m.es_dueno) === 1, dueno: Number(m.es_dueno) === 1 ? null : await nombreDueno(m.usuario_id) },
       medicaciones,
       enfermedades,
       intervenciones,
@@ -115,6 +123,7 @@ router.put('/mascotas/:id', async (req, res, next) => {
   try {
     const m = await cargar(req);
     const datos = procesarCampos(SPEC.mascota, req.body, { parcial: true });
+    if ('fecha_deceso' in datos && (datos.fecha_deceso || null) !== (m.fecha_deceso || null)) soloDueno(m, 'registrar o quitar su fallecimiento');
     const nuevoPeso = datos.peso_kg;
     delete datos.peso_kg;
 
@@ -135,6 +144,7 @@ router.put('/mascotas/:id', async (req, res, next) => {
 router.delete('/mascotas/:id', async (req, res, next) => {
   try {
     const m = await cargar(req);
+    soloDueno(m, 'darla de baja');
     await pool.query('UPDATE mascotas SET activo = 0 WHERE id = ?', [m.id]);
     res.json({ ok: true });
   } catch (e) {
@@ -146,6 +156,7 @@ router.delete('/mascotas/:id', async (req, res, next) => {
 router.post('/mascotas/:id/reactivar', async (req, res, next) => {
   try {
     const m = await cargar(req);
+    soloDueno(m, 'reactivarla');
     await pool.query('UPDATE mascotas SET activo = 1, fecha_deceso = NULL WHERE id = ?', [m.id]);
     res.json({ ok: true });
   } catch (e) {

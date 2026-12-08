@@ -46,6 +46,13 @@ const config = {
     // false: sólo entran con Google las cuentas que un admin agregó antes.
     registroAbierto: process.env.REGISTRO_ABIERTO !== 'false',
   },
+  push: {
+    // Notificaciones push (services/push.js). Las claves se generan una vez con: npm run vapid
+    publica: process.env.VAPID_PUBLIC_KEY || '',
+    privada: process.env.VAPID_PRIVATE_KEY || '',
+    // Contacto que piden los servicios de push (mailto:...). Por defecto, el remitente de los correos.
+    sujeto: process.env.VAPID_SUBJECT || '',
+  },
   uploads: {
     // Fotos y carnets. Nunca se sirven como estáticos: pasan por /api con control de dueño.
     dir: process.env.UPLOADS_DIR || path.join(__dirname, '..', 'uploads'),
@@ -55,5 +62,12 @@ const config = {
 
 // El mail se considera configurado si hay servidor SMTP y usuario.
 config.mail.configurado = Boolean(config.mail.host && config.mail.user);
+
+// Push activo si están las dos claves VAPID.
+config.push.configurado = Boolean(config.push.publica && config.push.privada);
+if (!config.push.sujeto) {
+  const m = /<([^>]+)>/.exec(config.mail.from);
+  config.push.sujeto = 'mailto:' + (config.mail.user || (m && m[1]) || 'no-responder@local');
+}
 
 module.exports = config;

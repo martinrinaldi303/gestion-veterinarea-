@@ -1,0 +1,16 @@
+{
+  "name": "Mi Fauna",
+  "short_name": "Mi Fauna",
+  "description": "La salud y la medicación de tus mascotas, con avisos antes de cada dosis.",
+  "lang": "es-AR",
+  "start_url": "/app.html",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f0fcf8",
+  "theme_color": "#006b54",
+  "icons": [
+    { "src": "/icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icono-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

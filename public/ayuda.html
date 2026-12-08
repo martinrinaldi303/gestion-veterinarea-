@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" />
+    <link rel="icon" href="/icono.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>Manual de uso · Mi Fauna</title>
+    <meta name="description" content="Cómo se usa Mi Fauna: dar de alta a tu mascota, cargar su medicación y sus vacunas, recibir avisos, sumar a tu familia y compartir su ficha." />
+    <script>
+      try {
+        var t = localStorage.getItem('tema');
+        if (t === 'oscuro' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.classList.add('dark');
+          document.querySelector('meta[name=theme-color]').content = '#161d1b';
+        }
+      } catch (e) {}
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block" rel="stylesheet" />
+    <script src="/js/tailwind-3.4.17.js"></script>
+    <script src="/js/tw-config.js"></script>
+    <link rel="stylesheet" href="/css/tema.css" />
+  </head>
+  <body class="min-h-screen">
+    <header class="sticky top-0 z-30 bg-surface-container-lowest/95 border-b border-borde">
+      <div class="max-w-3xl mx-auto h-14 px-4 flex items-center justify-between gap-3">
+        <a href="/" class="flex items-center gap-2 no-underline">
+          <span class="w-8 h-8 rounded-lg grid place-items-center bg-primary text-on-primary">
+            <span class="material-symbols-outlined" style="font-size: 18px" aria-hidden="true">pets</span>
+          </span>
+          <span class="text-headline-md">Mi Fauna</span>
+        </a>
+        <div class="flex items-center gap-1">
+          <a href="/app.html" class="btn btn-secundario btn-sm">Abrir la app</a>
+          <button type="button" class="btn btn-fantasma btn-icono" data-tema></button>
+        </div>
+      </div>
+    </header>
+
+    <main class="max-w-3xl mx-auto px-4 py-8 documento">
+      <h1>Mi Fauna: manual de uso</h1>
+      <p class="nota">Guía completa de la app, sección por sección.</p>
+
+      <div class="recuadro">
+        <p>
+          <strong>Mi Fauna</strong> es una app gratuita para llevar la salud de tus mascotas en un solo
+          lugar: su ficha, su medicación, sus vacunas, su peso, sus enfermedades y sus cirugías. Cargás
+          cada remedio con <em>cada cuánto</em> va, la app calcula sola la próxima dosis y te avisa
+          por correo o con una notificación en el celular antes de que se te pase.
+        </p>
+      </div>
+
+      <nav class="recuadro indice" aria-label="Índice">
+        <strong>Índice de contenidos</strong>
+        <ol>
+          <li><a href="#ingresar">Ingresar</a></li>
+          <li><a href="#instalar">Instalarla en el celular</a></li>
+          <li><a href="#menu">El menú y la barra superior</a></li>
+          <li><a href="#dashboard">Dashboard</a></li>
+          <li><a href="#alta">Dar de alta una mascota</a></li>
+          <li><a href="#ficha">La ficha de la mascota</a></li>
+          <li><a href="#medicacion">Medicación y vacunas</a></li>
+          <li><a href="#avisos">Avisos por correo y en el celular</a></li>
+          <li><a href="#familia">Familia: compartir el cuidado</a></li>
+          <li><a href="#compartir">Compartir la ficha por link o QR</a></li>
+          <li><a href="#asistente">Asistente</a></li>
+          <li><a href="#tema">Modo oscuro</a></li>
+          <li><a href="#admin">Panel de administración</a></li>
+          <li><a href="#preguntas">Preguntas frecuentes</a></li>
+        </ol>
+      </nav>
+
+      <h2 id="ingresar">1. Ingresar</h2>
+      <p>
+        Entrá a <a href="/">mifauna.miiaia.com</a> y tocá <strong>Continuar con Google</strong>. Elegís
+        tu cuenta y listo: no hace falta crear un usuario ni una contraseña. Si en la computadora hay
+        varias cuentas de Google, la app te deja elegir cuál usar.
+      </p>
+      <p>
+        Cada cuenta ve sólo sus mascotas y las que alguien de su familia le compartió. Para salir, usá
+        el ícono de la puerta en la barra superior.
+      </p>
+
+      <h2 id="instalar">2. Instalarla en el celular</h2>
+      <p>Mi Fauna se puede instalar como una app más, sin pasar por ninguna tienda:</p>
+      <ul>
+        <li><strong>Android (Chrome):</strong> en el menú lateral aparece <strong>Instalar la app</strong>. También podés usar el menú de Chrome (los tres puntos) y <strong>Instalar app</strong>.</li>
+        <li><strong>iPhone (Safari):</strong> tocá <strong>Compartir</strong> (el cuadrado con la flecha) y después <strong>Agregar a inicio</strong>.</li>
+        <li><strong>Computadora (Chrome o Edge):</strong> el botón <strong>Instalar la app</strong> del menú lateral, o el ícono de instalar en la barra de direcciones.</li>
+      </ul>
+      <p>Una vez instalada se abre a pantalla completa desde su ícono, como cualquier aplicación.</p>
+
+      <h2 id="menu">3. El menú y la barra superior</h2>
+      <ul>
+        <li><strong>Dashboard:</strong> el resumen del día.</li>
+        <li><strong>Mascotas:</strong> la lista de tus mascotas y el botón para dar de alta una nueva.</li>
+        <li><strong>Historial sanitario:</strong> la ficha de la última mascota que miraste.</li>
+        <li><strong>Medicación y vacunas:</strong> todas las dosis de todas tus mascotas, ordenadas por fecha.</li>
+        <li><strong>Asistente:</strong> preguntale en español por tus datos.</li>
+        <li><strong>Cómo se usa:</strong> este manual.</li>
+        <li><strong>Recordatorios</strong> (abajo del menú): a qué correo y a qué hora te avisamos, y los avisos en el celular.</li>
+      </ul>
+      <p>
+        En la barra superior están el <strong>buscador</strong> de mascotas, el botón
+        <strong>Notificar</strong> (revisa en el momento si tenés dosis por avisar), el botón de modo
+        oscuro y tu cuenta. En el celular, el menú se abre con el botón de arriba a la izquierda.
+      </p>
+
+      <h2 id="dashboard">4. Dashboard</h2>
+      <p>Es la pantalla de inicio. Muestra:</p>
+      <ul>
+        <li><strong>Cuatro números:</strong> mascotas activas, dosis de los próximos 7 días, dosis atrasadas y enfermedades activas.</li>
+        <li><strong>Próximas dosis:</strong> lo atrasado y lo de los próximos 30 días, con el botón <strong>Registrar</strong> para anotar que ya se la diste.</li>
+        <li><strong>Gráficos:</strong> dosis aplicadas por mes, evolución del peso, tipos de animal, medicación activa y enfermedades. Debajo de cada gráfico, <strong>Ver datos en tabla</strong> muestra los números.</li>
+      </ul>
+      <p>
+        Si todavía no cargaste ninguna mascota, el dashboard te muestra los tres pasos para empezar.
+      </p>
+
+      <h2 id="alta">5. Dar de alta una mascota</h2>
+      <p>Desde <strong>Mascotas &gt; Dar de alta</strong> (o el botón del dashboard) se abre un alta guiada en pasos:</p>
+      <ol>
+        <li><strong>Sus datos:</strong> nombre, tipo de animal, fecha de nacimiento, peso, alimentación y observaciones. Sólo el nombre y el tipo son obligatorios.</li>
+        <li><strong>Intervenciones:</strong> por ejemplo, si está castrada, con la fecha si la sabés.</li>
+        <li><strong>Enfermedades:</strong> las que tiene o tuvo, y la medicación que le indicaron para cada una.</li>
+        <li><strong>Medicación y vacunas:</strong> antiparasitarios, vacunas o tratamientos, con la <strong>última aplicación</strong> y <strong>cada cuánto</strong> va. La próxima dosis aparece calculada en el momento.</li>
+      </ol>
+      <p>
+        Al terminar, todo queda guardado junto. Si algún dato está mal, la app te dice exactamente cuál
+        (por ejemplo, "Medicación 2: falta la frecuencia") y no se guarda nada a medias.
+      </p>
+      <p class="nota">¿Alguien de tu familia ya cargó a la mascota? No la cargues de nuevo: pedile que te sume (ver <a href="#familia">Familia</a>).</p>
+
+      <h2 id="ficha">6. La ficha de la mascota</h2>
+      <p>Tocando una mascota se abre su ficha (el historial sanitario). Arriba tiene su foto, su edad, su peso actual y su alimentación. Para cambiar la foto, tocala.</p>
+      <p>Las pestañas ordenan la información:</p>
+      <ul>
+        <li><strong>Historial completo:</strong> todo junto.</li>
+        <li><strong>Enfermedades:</strong> con su estado (activa, crónica o tratada) y la medicación asociada a cada una.</li>
+        <li><strong>Medicaciones:</strong> los tratamientos y antiparasitarios, con la última aplicación, la próxima dosis y el aviso.</li>
+        <li><strong>Carnet de vacunación:</strong> las vacunas, sus fechas y el carnet en papel escaneado (foto o PDF). Se puede imprimir.</li>
+        <li><strong>Intervenciones:</strong> cirugías y castración.</li>
+        <li><strong>Evolución de peso:</strong> un gráfico con cada pesaje.</li>
+      </ul>
+      <p>Los botones de arriba de la ficha:</p>
+      <ul>
+        <li><strong>Nuevo registro:</strong> agrega una medicación, una vacuna, una enfermedad, una intervención, un peso o un carnet escaneado.</li>
+        <li><strong>Editar:</strong> cambia sus datos. Si cambiás el peso, queda un punto nuevo en el historial.</li>
+        <li><strong>Familia</strong>, <strong>Compartir</strong> e <strong>Imprimir ficha</strong>.</li>
+        <li><strong>Más acciones</strong> (los tres puntos): quitar la foto, registrar el deceso o dar de baja. Nada se borra: una mascota dada de baja guarda toda su historia y se puede reactivar.</li>
+      </ul>
+
+      <h2 id="medicacion">7. Medicación y vacunas</h2>
+      <p>Cada medicación es un <strong>plan</strong>: cuándo se dio por última vez y cada cuánto va. Con eso Mi Fauna calcula la próxima dosis.</p>
+      <ul>
+        <li><strong>Cada cuánto:</strong> en horas, días, semanas, meses o años. Por ejemplo, una pipeta cada 1 mes, una vacuna cada 1 año o un antibiótico cada 8 horas.</li>
+        <li><strong>Cada N horas:</strong> se carga también la <strong>hora</strong> de la última aplicación, y la próxima se cuenta desde ahí. El botón <strong>Ahora</strong> completa la fecha y la hora actuales.</li>
+        <li><strong>Registrar dosis:</strong> cuando se la das, tocá <strong>Registrar</strong> y confirmá la fecha (y la hora, si es cada N horas). Queda en el historial y la próxima se reprograma sola.</li>
+      </ul>
+      <p>
+        La sección <strong>Medicación y vacunas</strong> del menú junta las dosis de todas tus
+        mascotas, con filtros por tipo (antiparasitarios, vacunas, tratamientos, otras). Lo atrasado
+        se marca en rojo.
+      </p>
+
+      <h2 id="avisos">8. Avisos por correo y en el celular</h2>
+      <h3>Por correo</h3>
+      <p>En el menú, abajo, la tarjeta <strong>Recordatorios &gt; Configurar avisos</strong> te deja elegir:</p>
+      <ul>
+        <li>si querés recibir avisos;</li>
+        <li>a qué <strong>correo</strong> (vacío = el de tu cuenta de Google);</li>
+        <li>a qué <strong>hora</strong> (hora de Argentina);</li>
+        <li>con cuánta <strong>anticipación</strong>: el mismo día, 1, 2 o 3 días antes, o una semana antes.</li>
+      </ul>
+      <p>
+        Te llega <strong>un solo correo por día</strong> con todas las dosis que vencen en ese plazo.
+        La medicación cada N horas avisa aparte, a la hora exacta de cada dosis. Con
+        <strong>Mandarme una prueba</strong> ves cómo te llegan.
+      </p>
+      <h3>En el celular o la computadora</h3>
+      <p>
+        En la misma tarjeta, <strong>Avisos en este dispositivo &gt; Activar avisos</strong>. El
+        navegador te pide permiso y desde ahí cada aviso también te llega como notificación. Se activa
+        por dispositivo: si usás el celular y la computadora, activalo en los dos. En el iPhone,
+        primero instalá la app (paso 2) y abrila desde su ícono.
+      </p>
+      <p class="nota">Las notificaciones también le llegan a tu familia, si la sumaste y la activó en su dispositivo.</p>
+
+      <h2 id="familia">9. Familia: compartir el cuidado</h2>
+      <p>
+        Si otra persona también cuida a tu mascota, sumala para que las dos vean lo mismo y nadie le
+        dé una dosis dos veces.
+      </p>
+      <ol>
+        <li>Abrí la ficha de la mascota y tocá <strong>Familia</strong>.</li>
+        <li>Escribí el <strong>correo de su cuenta de Google</strong> y tocá <strong>Sumar</strong>. Le llega un correo de invitación.</li>
+        <li>Cuando entra a Mi Fauna con ese correo, ya la ve en su lista con la etiqueta "De" y tu nombre.</li>
+      </ol>
+      <p>Quien suma a la mascota es el <strong>dueño</strong>; las personas que suma son <strong>cuidadores</strong>.</p>
+      <ul>
+        <li>Los cuidadores pueden ver todo, cargar datos, registrar dosis y subir fotos o carnets.</li>
+        <li>Sólo el dueño puede dar de baja a la mascota, registrar su deceso, compartirla por link y sumar o quitar personas.</li>
+        <li>Un cuidador puede salirse cuando quiera, desde <strong>Familia</strong> o desde <strong>Más acciones &gt; Dejar de cuidarla</strong>.</li>
+      </ul>
+
+      <h2 id="compartir">10. Compartir la ficha por link o QR</h2>
+      <p>
+        Para mostrarle la ficha a alguien que no usa Mi Fauna (por ejemplo, el veterinario o una
+        guardería), tocá <strong>Compartir</strong> en la ficha. Elegís qué compartir:
+      </p>
+      <ul>
+        <li><strong>Carnet de vacunación:</strong> las vacunas, sus fechas y el carnet escaneado.</li>
+        <li><strong>Ficha completa:</strong> además, la medicación, las enfermedades, las intervenciones, el peso y las observaciones.</li>
+      </ul>
+      <p>
+        Lo mandás por WhatsApp, copiás el link o descargás el QR para imprimirlo. Quien lo abre lo ve
+        sin cuenta y sin poder cambiar nada, y siempre muestra lo último que cargaste. Con
+        <strong>Dejar de compartir</strong> el link y el QR dejan de andar al instante.
+      </p>
+
+      <h2 id="asistente">11. Asistente</h2>
+      <p>
+        En <strong>Asistente</strong> le preguntás en español por tus datos, y cuando la respuesta
+        tiene números aparece un gráfico al costado. Algunos ejemplos:
+      </p>
+      <ul>
+        <li>"¿Qué medicación toca pronto?"</li>
+        <li>"¿Qué dosis están atrasadas?"</li>
+        <li>"¿Cuánto pesa Rocky?"</li>
+        <li>"Contame de Michi"</li>
+        <li>"Dosis aplicadas por mes"</li>
+      </ul>
+      <p>Escribí <strong>ayuda</strong> para ver todo lo que sabe responder. El asistente sólo usa los datos que cargaste: no inventa ni consulta servicios externos.</p>
+
+      <h2 id="tema">12. Modo oscuro</h2>
+      <p>
+        El botón del sol o la luna, en la barra superior, cambia entre modo claro y oscuro. Si nunca
+        lo tocás, la app sigue el modo de tu celular o computadora.
+      </p>
+
+      <h2 id="admin">13. Panel de administración</h2>
+      <p>
+        Sólo lo ven las cuentas administradoras, en <strong>Administración</strong>. Muestra el estado
+        del servidor (CPU, memoria, disco, tiempo encendido), cuántas personas están en línea y la
+        lista de cuentas. Desde ahí se agregan cuentas, se hace administrador a alguien y se suspende
+        o reactiva una cuenta. El administrador ve cuántas mascotas tiene cada cuenta, pero nunca sus datos.
+      </p>
+
+      <h2 id="preguntas">14. Preguntas frecuentes</h2>
+      <details>
+        <summary>¿Cuánto cuesta?</summary>
+        <p>Nada. Mi Fauna es gratis.</p>
+      </details>
+      <details>
+        <summary>No me llegan los correos de aviso</summary>
+        <p>Revisá en <strong>Configurar avisos</strong> que estén activos y que el correo sea el correcto, y mandate una prueba. Si no aparece, buscalo en Spam o Promociones y marcalo como "No es spam".</p>
+      </details>
+      <details>
+        <summary>No me llegan las notificaciones al celular</summary>
+        <p>Fijate que estén activadas en <strong>Avisos en este dispositivo</strong> y probá con <strong>Mandarme una prueba</strong>. Si el navegador las bloqueó, permitilas desde el candado al lado de la dirección. En el iPhone, sólo funcionan con la app instalada y abierta desde su ícono.</p>
+      </details>
+      <details>
+        <summary>¿Por qué la próxima dosis no es la que esperaba?</summary>
+        <p>Se cuenta desde la <strong>última aplicación</strong> que registraste. Si le diste la dosis y no la registraste, la app sigue esperando la anterior: tocá <strong>Registrar</strong> con la fecha real.</p>
+      </details>
+      <details>
+        <summary>¿Puedo cargar una dosis que di hace unos días?</summary>
+        <p>Sí. En <strong>Registrar</strong> cambiá la fecha. Si es anterior a la última que registraste, sólo se suma al historial y no cambia la próxima dosis.</p>
+      </details>
+      <details>
+        <summary>Mi pareja también cuida al perro, ¿tiene que cargarlo de nuevo?</summary>
+        <p>No. Sumala desde la ficha, en <strong>Familia</strong>, con el correo de su cuenta de Google. Ven lo mismo y las dosis que registra una ya le aparecen a la otra.</p>
+      </details>
+      <details>
+        <summary>Si doy de baja una mascota, ¿se borra?</summary>
+        <p>No. Deja de aparecer en el dashboard y en los avisos, pero guarda toda su historia. En <strong>Mascotas &gt; Mostrar dadas de baja</strong> la encontrás y la podés reactivar.</p>
+      </details>
+      <details>
+        <summary>¿Quién puede ver los datos de mis mascotas?</summary>
+        <p>Vos, las personas de tu familia que sumaste y quien tenga un link que compartiste. Nadie más. Los detalles están en la página de <a href="/privacidad.html">privacidad</a>.</p>
+      </details>
+      <details>
+        <summary>¿Cómo pido que borren mi cuenta?</summary>
+        <p>Escribinos desde el correo de tu cuenta a <a href="mailto:miia.ia.mercado@gmail.com">miia.ia.mercado@gmail.com</a> y borramos todos tus datos.</p>
+      </details>
+
+      <p class="nota mt-8"><a href="/privacidad.html">Privacidad</a> · <a href="/app.html">Volver a la app</a></p>
+    </main>
+
+    <script src="/js/fechas.js"></script>
+    <script src="/js/comun.js"></script>
+    <script src="/js/documento.js"></script>
+  </body>
+</html>

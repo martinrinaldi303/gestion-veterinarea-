@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" />
+    <link rel="icon" href="/icono.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <title>Privacidad · Mi Fauna</title>
+    <meta name="description" content="Qué datos guarda Mi Fauna, para qué los usa y cómo pedir que se borren." />
+    <script>
+      try {
+        var t = localStorage.getItem('tema');
+        if (t === 'oscuro' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.classList.add('dark');
+          document.querySelector('meta[name=theme-color]').content = '#161d1b';
+        }
+      } catch (e) {}
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block" rel="stylesheet" />
+    <script src="/js/tailwind-3.4.17.js"></script>
+    <script src="/js/tw-config.js"></script>
+    <link rel="stylesheet" href="/css/tema.css" />
+  </head>
+  <body class="min-h-screen">
+    <header class="sticky top-0 z-30 bg-surface-container-lowest/95 border-b border-borde">
+      <div class="max-w-3xl mx-auto h-14 px-4 flex items-center justify-between gap-3">
+        <a href="/" class="flex items-center gap-2 no-underline">
+          <span class="w-8 h-8 rounded-lg grid place-items-center bg-primary text-on-primary">
+            <span class="material-symbols-outlined" style="font-size: 18px" aria-hidden="true">pets</span>
+          </span>
+          <span class="text-headline-md">Mi Fauna</span>
+        </a>
+        <div class="flex items-center gap-1">
+          <a href="/ayuda.html" class="btn btn-fantasma btn-sm">Manual</a>
+          <button type="button" class="btn btn-fantasma btn-icono" data-tema></button>
+        </div>
+      </div>
+    </header>
+
+    <main class="max-w-3xl mx-auto px-4 py-8 documento">
+      <h1>Privacidad</h1>
+      <p class="nota">Última actualización: 7 de diciembre de 2026.</p>
+
+      <p>
+        Mi Fauna es una app para llevar la salud y la medicación de tus mascotas. Acá explicamos, sin
+        letra chica, qué datos guarda, para qué los usa y cómo pedir que se borren.
+      </p>
+
+      <h2>Qué datos guardamos</h2>
+      <ul>
+        <li><strong>De tu cuenta de Google:</strong> tu nombre, tu correo y tu foto de perfil. Nunca vemos tu contraseña.</li>
+        <li><strong>Lo que cargás de tus mascotas:</strong> nombre, especie, peso, fechas, enfermedades, intervenciones, medicación, vacunas y observaciones.</li>
+        <li><strong>Archivos que subís:</strong> la foto de cada mascota y el carnet de vacunación escaneado.</li>
+        <li><strong>Tus preferencias:</strong> a qué correo y a qué hora querés los avisos, y las personas que sumaste para cuidar a una mascota.</li>
+        <li><strong>Notificaciones en el celular:</strong> si las activás, la dirección técnica que tu navegador nos da para mandártelas.</li>
+      </ul>
+
+      <h2>Para qué los usamos</h2>
+      <ul>
+        <li>Para mostrarte tu información y calcular las próximas dosis.</li>
+        <li>Para mandarte los avisos por correo o al celular que vos configuraste.</li>
+        <li>Para que la vean las personas que vos elegís: tus cuidadores o quien tenga un link que compartiste.</li>
+      </ul>
+      <p>
+        <strong>No vendemos tus datos, no mostramos publicidad y no los usamos para nada más.</strong>
+        El asistente funciona con reglas dentro de nuestro servidor: tus datos no se mandan a ningún
+        servicio de inteligencia artificial.
+      </p>
+
+      <h2>Quién puede verlos</h2>
+      <ul>
+        <li><strong>Vos.</strong> Cada cuenta ve sólo sus mascotas.</li>
+        <li><strong>Las personas que sumes como cuidadores</strong> de una mascota, mientras no las quites.</li>
+        <li><strong>Quien tenga un link compartido</strong> de una mascota: es de sólo lectura y lo podés cortar cuando quieras.</li>
+        <li><strong>El administrador de Mi Fauna</strong> ve tu nombre, tu correo y cuántas mascotas tenés, pero no sus datos.</li>
+      </ul>
+      <p>
+        Para funcionar usamos servicios de terceros: Google para el ingreso, Gmail para mandar los
+        correos, el servicio de notificaciones de tu navegador para los avisos al celular, Cloudflare
+        para que la página llegue rápido y segura, y un servidor contratado donde vive la base de datos.
+      </p>
+
+      <h2>Cookies</h2>
+      <p>
+        Usamos una sola cookie, la que mantiene tu sesión abierta. No usamos cookies de publicidad ni de
+        estadísticas, ni te seguimos por otros sitios.
+      </p>
+
+      <h2>Cuánto tiempo los guardamos</h2>
+      <p>
+        Mientras tengas tu cuenta. Cuando das de baja una mascota no se borra, para que no pierdas su
+        historia y la puedas reactivar. Las copias de seguridad de la base se conservan hasta 60 días.
+      </p>
+
+      <h2>Tus derechos</h2>
+      <p>
+        Podés pedir ver, corregir o borrar todos tus datos, incluida la cuenta, escribiendo a
+        <a href="mailto:miia.ia.mercado@gmail.com">miia.ia.mercado@gmail.com</a>. Te respondemos dentro
+        de los 10 días hábiles. Si te pedimos que confirmes desde el mismo correo de tu cuenta, es para
+        asegurarnos de que sos vos.
+      </p>
+      <p class="nota">
+        En Argentina, la Ley 25.326 de Protección de los Datos Personales te da estos derechos. La
+        Agencia de Acceso a la Información Pública es el organismo de control y recibe los reclamos.
+      </p>
+
+      <h2>Seguridad</h2>
+      <p>
+        La conexión siempre va cifrada (https), la sesión no viaja sin cifrar, los archivos sólo los ve
+        su dueño y la base no es accesible desde internet. Hacemos copias de seguridad varias veces por día.
+      </p>
+
+      <h2>Cambios</h2>
+      <p>Si esta página cambia, actualizamos la fecha de arriba.</p>
+    </main>
+
+    <script src="/js/fechas.js"></script>
+    <script src="/js/comun.js"></script>
+    <script src="/js/documento.js"></script>
+  </body>
+</html>

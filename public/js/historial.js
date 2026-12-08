@@ -119,7 +119,8 @@
       </nav>
       <div class="flex flex-wrap items-center gap-2">
         <button type="button" class="btn btn-secundario" data-imprimir aria-label="Imprimir ficha" title="Imprimir ficha">${icono('print')}<span class="hidden sm:inline">Imprimir ficha</span></button>
-        <button type="button" class="btn btn-secundario" data-compartir-ficha aria-label="Compartir por link o QR" title="Compartir por link o QR">${icono('share')}<span class="hidden sm:inline">Compartir</span></button>
+        <button type="button" class="btn btn-secundario" data-familia aria-label="Familia: quiénes la cuidan" title="Familia: quiénes la cuidan">${icono('group')}<span class="hidden sm:inline">Familia</span></button>
+        ${esDueno() ? `<button type="button" class="btn btn-secundario" data-compartir-ficha aria-label="Compartir por link o QR" title="Compartir por link o QR">${icono('share')}<span class="hidden sm:inline">Compartir</span></button>` : ''}
         <button type="button" class="btn btn-secundario" data-editar aria-label="Editar datos" title="Editar datos">${icono('edit')}<span class="hidden sm:inline">Editar</span></button>
         <button type="button" class="btn btn-primario" data-nuevo aria-haspopup="menu" aria-expanded="false">${icono('add')}Nuevo registro${icono('expand_more')}</button>
         <button type="button" class="btn btn-secundario btn-icono" data-mas aria-haspopup="menu" aria-expanded="false" aria-label="Más acciones">${icono('more_vert')}</button>
@@ -139,6 +140,7 @@
     else if (!m.activo) pastilla = insignia('De baja', 'neutra', 'archive');
 
     const insignias = [];
+    if (!esDueno()) insignias.push(insignia(m.dueno ? `Te la compartió ${m.dueno}` : 'Compartida con vos', 'info', 'group'));
     if (F.medicaciones.length) insignias.push(insignia(plural(F.medicaciones.length, 'medicación activa', 'medicaciones activas'), 'ok', 'medication'));
     if (atrasadas && !deBaja()) insignias.push(insignia(plural(atrasadas, 'dosis atrasada', 'dosis atrasadas'), 'critico', 'error'));
     if (!deBaja()) {
@@ -421,7 +423,7 @@
       'vaccines',
       'Carnet de vacunación',
       'Vacunas aplicadas, próximos vencimientos y el carnet escaneado',
-      `${botonAgregar('vacuna', 'Agregar vacuna', 'add_task')}<button type="button" class="btn btn-secundario btn-sm" data-imprimir-carnet>${icono('print')}Imprimir carnet</button><button type="button" class="btn btn-secundario btn-sm" data-compartir-carnet>${icono('share')}Compartir carnet</button>`,
+      `${botonAgregar('vacuna', 'Agregar vacuna', 'add_task')}<button type="button" class="btn btn-secundario btn-sm" data-imprimir-carnet>${icono('print')}Imprimir carnet</button>${esDueno() ? `<button type="button" class="btn btn-secundario btn-sm" data-compartir-carnet>${icono('share')}Compartir carnet</button>` : ''}`,
       `${encabezadoImpresion}<div class="flex flex-col gap-5">${tabla}${historial}${escaneados}</div>`
     );
   }
@@ -811,6 +813,116 @@
     avisar('Link copiado.');
   }
 
+  // El dueño ve todo; un cuidador (alguien de la familia) puede cargar datos pero no dar de baja,
+  // compartir por link ni sumar a otros.
+  function esDueno() {
+    return !F || F.mascota.es_dueno !== false;
+  }
+
+  // ---------------------------------------------------------------- familia (cuidadores)
+  async function abrirFamilia() {
+    const m = F.mascota;
+    const modal = UI.abrirModal({
+      titulo: `Familia de ${m.nombre}`,
+      subtitulo: esDueno()
+        ? 'Sumá a quienes también la cuidan: ven su ficha, cargan datos y registran las dosis. Así nadie se la da dos veces.'
+        : 'Estas personas también cuidan a esta mascota.',
+      cuerpo: '<div data-panel-familia></div>',
+    });
+    const raiz = modal.cuerpo.querySelector('[data-panel-familia]');
+
+    async function refrescar(datos) {
+      raiz.innerHTML = cargando('Buscando...');
+      let info = datos;
+      try {
+        if (!info) info = await api(`/api/mascotas/${id}/cuidadores`);
+      } catch (e) {
+        raiz.innerHTML = `<p class="text-body-md text-error">${esc(e.message)}</p>`;
+        return;
+      }
+      const yo = (Estado.usuario && Estado.usuario.email || '').toLowerCase();
+      const filas = info.cuidadores
+        .map((c) => {
+          const soyYo = c.email === yo;
+          const quitar = info.es_dueno || soyYo
+            ? `<button type="button" class="btn btn-fantasma btn-sm" data-quitar="${c.id}" data-yo="${soyYo ? 1 : ''}">${icono(soyYo ? 'logout' : 'person_remove')}${soyYo ? 'Salir' : 'Quitar'}</button>`
+            : '';
+          return `<li class="flex items-center justify-between gap-3 py-2.5 border-b border-borde">
+            <span class="min-w-0"><span class="block font-medium break-words">${esc(c.nombre || c.email)}${soyYo ? ' (vos)' : ''}</span>
+            <span class="block text-body-sm text-on-surface-variant break-all">${c.nombre ? esc(c.email) + ' · ' : ''}${c.ya_entro ? 'Ya la puede ver' : 'Todavía no entró a Mi Fauna'}</span></span>${quitar}</li>`;
+        })
+        .join('');
+      raiz.innerHTML = `
+        ${filas ? `<ul class="mb-4">${filas}</ul>` : '<p class="text-body-md text-on-surface-variant mb-4">Todavía no sumaste a nadie.</p>'}
+        ${info.es_dueno ? `<form class="flex flex-col sm:flex-row gap-2" data-sumar novalidate>
+          <div class="campo flex-1"><label for="fam-email">Correo de su cuenta de Google</label>
+          <input id="fam-email" name="email" type="email" required autocomplete="off" placeholder="nombre@gmail.com" class="entrada"></div>
+          <button type="submit" class="btn btn-primario sm:self-end">${icono('person_add')}Sumar</button>
+        </form>
+        <p class="text-body-sm text-on-surface-variant mt-3">Le llega un correo de invitación. Entra con Google usando ese correo y ya ve la mascota en su lista.</p>` : ''}`;
+      const form = raiz.querySelector('[data-sumar]');
+      if (form) {
+        form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const boton = form.querySelector('button');
+          boton.disabled = true;
+          try {
+            const r = await api(`/api/mascotas/${id}/cuidadores`, { metodo: 'POST', cuerpo: { email: form.email.value } });
+            avisar(r.invitacion === 'enviada' ? 'Listo. Le mandamos un correo de invitación.' : 'Listo. Ya puede entrar con Google con ese correo.');
+            refrescar({ es_dueno: true, cuidadores: r.cuidadores });
+          } catch (err) {
+            avisar(err.message, 'error');
+            boton.disabled = false;
+          }
+        });
+      }
+      raiz.querySelectorAll('[data-quitar]').forEach((b) =>
+        b.addEventListener('click', async () => {
+          const salir = Boolean(b.dataset.yo);
+          if (salir) {
+            modal.cerrar();
+            salirDeFamilia(b.dataset.quitar);
+            return;
+          }
+          try {
+            await api(`/api/cuidadores/${b.dataset.quitar}`, { metodo: 'DELETE' });
+            avisar('Listo. Ya no la puede ver.');
+            refrescar();
+          } catch (err) {
+            avisar(err.message, 'error');
+          }
+        })
+      );
+    }
+    refrescar();
+  }
+
+  // Un cuidador deja de ver la mascota (la del dueño no cambia).
+  async function salirDeFamilia(cuidadorId) {
+    const m = F.mascota;
+    let idCuidador = cuidadorId;
+    try {
+      if (!idCuidador) {
+        const info = await api(`/api/mascotas/${id}/cuidadores`);
+        const yo = (Estado.usuario && Estado.usuario.email || '').toLowerCase();
+        const fila = info.cuidadores.find((c) => c.email === yo);
+        if (!fila) return;
+        idCuidador = fila.id;
+      }
+      const ok = await confirmar({
+        titulo: `Dejar de cuidar a ${esc(m.nombre)}`,
+        texto: 'Deja de aparecer en tu lista. Sus datos no cambian y su dueño te puede volver a sumar.',
+        aceptar: 'Dejar de cuidarla',
+        peligro: true,
+      });
+      if (!ok) return;
+      await api(`/api/cuidadores/${idCuidador}`, { metodo: 'DELETE' });
+      location.href = '/app.html#mascotas';
+    } catch (e) {
+      avisar(e.message, 'error');
+    }
+  }
+
   async function abrirCompartir(alcanceInicial) {
     const m = F.mascota;
     let alcance = alcanceInicial;
@@ -963,7 +1075,9 @@
       });
       opciones.push('-');
     }
-    if (deBaja()) {
+    if (!esDueno()) {
+      opciones.push({ texto: 'Dejar de cuidarla', icono: 'logout', peligro: true, accion: salirDeFamilia });
+    } else if (deBaja()) {
       opciones.push({
         texto: 'Reactivar',
         icono: 'unarchive',
@@ -1055,6 +1169,7 @@
     else if ('imprimirCarnet' in d) imprimirCarnet();
     else if ('editar' in d) formMascota();
     else if ('compartirFicha' in d || 'compartirCarnet' in d) abrirCompartir('carnet');
+    else if ('familia' in d) abrirFamilia();
     else if ('nuevo' in d) menuNuevo(b);
     else if ('mas' in d) menuMas(b);
     else if (d.agregarMed) formMedicacion(null, 'tratamiento', d.agregarMed);

@@ -1,5 +1,35 @@
 # Cambios
 
+## 1.3.0 (7/12/2026)
+
+### Novedades
+
+- **Familia**: el dueño de una mascota suma a otras personas por correo (botón "Familia" en la
+  ficha). Ven la ficha, cargan datos y registran dosis; sólo el dueño la da de baja, registra el
+  deceso, la comparte por link y suma o quita gente. Un cuidador se puede salir solo. A quien se
+  suma le llega un correo de invitación.
+- **App instalable y notificaciones push**: Mi Fauna se instala en el celular o la PC ("Instalar
+  la app" en el menú) y manda notificaciones junto con los correos de aviso, al dueño y a su
+  familia ("Avisos en este dispositivo" en Recordatorios).
+- **Primer uso**: quien no tiene mascotas ve una bienvenida en 3 pasos, y a los 2 días le llega
+  un único correo recordándole cargarla.
+- **Manual de uso** (`/ayuda.html`) y página de **privacidad** (`/privacidad.html`), enlazados
+  desde el login y el menú.
+- **Las sesiones se guardan en MySQL**: un deploy o un reinicio ya no desloguea a nadie.
+
+### Base de datos
+
+Tablas nuevas `sesiones`, `cuidadores` y `push_suscripciones`, la vista `acceso_mascotas` y la
+columna `usuarios.recordatorio_alta`. Se crean solas al arrancar, sin tocar datos existentes
+(probado sobre una copia del esquema de producción con datos).
+
+### Para el deploy
+
+- Dependencia nueva: `web-push` (la instala `npm ci`).
+- `.env` del servidor: agregar `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY` (ya están en
+  `deploy/.env.produccion`). Sin ellas todo anda menos las notificaciones push.
+- Este deploy todavía desloguea a todos (las sesiones viejas estaban en memoria); los siguientes ya no.
+
 ## 1.2.1 (15/11/2026)
 
 ### Seguridad
