@@ -94,12 +94,29 @@
     const hoy = capitalizar(fechaLarga(Fechas.hoyISO()));
 
     if (!k.mascotas) {
-      contenido.innerHTML = `${encabezado(titulo, hoy)}<div class="tarjeta">${estadoVacio({
-        icono: 'pets',
-        titulo: 'Todavía no tenés mascotas cargadas',
-        texto: 'Dala de alta: te vamos a preguntar por sus intervenciones, sus enfermedades y su medicación, y cada cuánto la toma.',
-        accion: `<button type="button" class="btn btn-primario" data-alta>${icono('add')}Dar de alta mi primera mascota</button>`,
-      })}</div>`;
+      // Primer uso: qué hacer, en orden, en vez de una pantalla vacía.
+      const paso = (n, ic, t, d) => `<li class="flex gap-3 items-start">
+        <span class="w-8 h-8 shrink-0 rounded-full grid place-items-center bg-primary/10 text-primary font-semibold">${n}</span>
+        <span class="min-w-0"><span class="flex items-center gap-1.5 font-medium">${icono(ic, 'text-primary', 18)}${t}</span>
+        <span class="block text-body-sm text-on-surface-variant mt-0.5">${d}</span></span></li>`;
+      const correo = esc((Estado.usuario && Estado.usuario.email) || '');
+      contenido.innerHTML = `${encabezado(titulo, hoy)}
+        <section class="tarjeta p-5 sm:p-6 flex flex-col gap-5">
+          <div>
+            <h2 class="text-headline-md">Bienvenido a Mi Fauna</h2>
+            <p class="text-body-md text-on-surface-variant mt-1">En tres pasos te queda todo listo para que no se te pase ninguna dosis.</p>
+          </div>
+          <ol class="flex flex-col gap-4">
+            ${paso(1, 'pets', 'Dá de alta a tu mascota', 'Te preguntamos por su medicación, sus vacunas y cada cuánto las toma. Con eso calculamos solas las próximas dosis.')}
+            ${paso(2, 'notifications_active', 'Elegí cómo te avisamos', 'Por correo a la hora que quieras y, si querés, también con una notificación en el celular.')}
+            ${paso(3, 'group', 'Sumá a tu familia', 'Si otra persona también la cuida, desde su ficha, en "Familia", la sumás con su correo y ven lo mismo.')}
+          </ol>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" class="btn btn-primario" data-alta>${icono('add')}Dar de alta mi primera mascota</button>
+            <a href="/ayuda.html" class="btn btn-secundario">${icono('help')}Ver cómo se usa</a>
+          </div>
+          <p class="text-body-sm text-on-surface-variant panel-suave px-4 py-3">¿Alguien de tu familia ya la cargó? No la cargues de nuevo: pedile que te sume desde la ficha de la mascota, en <strong>Familia</strong>, con este correo: <span class="font-medium text-on-surface break-all">${correo}</span>.</p>
+        </section>`;
       contenido.querySelectorAll('[data-alta]').forEach((b) => b.addEventListener('click', abrirAlta));
       return;
     }
@@ -244,6 +261,7 @@
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-2 flex-wrap"><h2 class="text-headline-md truncate">${esc(m.nombre)}</h2>${estado}</div>
           <p class="text-body-md text-on-surface-variant">${esc(m.tipo_animal)}${edad ? ` · ${edad}` : ''}</p>
+          ${m.dueno ? `<p class="mt-1">${UI.insignia(`De ${m.dueno}`, 'info', 'group')}</p>` : ''}
         </div>
         ${icono('chevron_right', 'text-outline')}
       </div>

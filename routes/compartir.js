@@ -9,7 +9,7 @@ const QRCode = require('qrcode');
 const pool = require('../db/pool');
 const config = require('../config');
 const { requireAuth } = require('../middleware/auth');
-const { noEncontrado, idValido, mascotaDe, registroDe } = require('../lib/db');
+const { noEncontrado, idValido, mascotaDe, registroDe, soloDueno } = require('../lib/db');
 const { errorValidacion } = require('../lib/campos');
 const { datosFicha } = require('../lib/ficha');
 const { versionar, version } = require('../lib/paginas');
@@ -128,6 +128,7 @@ async function cargarMascota(req) {
   const id = idValido(req.params.id);
   const m = id && (await mascotaDe(pool, req.user.id, id));
   if (!m) throw noEncontrado('Mascota no encontrada');
+  soloDueno(m, 'compartirla por link');
   return m;
 }
 
@@ -169,6 +170,7 @@ privado.delete('/compartidos/:id', async (req, res, next) => {
     const id = idValido(req.params.id);
     const c = id && (await registroDe(pool, 'compartidos', req.user.id, id));
     if (!c) throw noEncontrado('Link no encontrado');
+    soloDueno(c, 'dejar de compartirla');
     await pool.query('UPDATE compartidos SET activo = 0 WHERE id = ?', [id]);
     res.json({ ok: true });
   } catch (e) {

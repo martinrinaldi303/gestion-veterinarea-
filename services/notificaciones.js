@@ -2,9 +2,10 @@ const cron = require('node-cron');
 const pool = require('../db/pool');
 const config = require('../config');
 const { enviar } = require('./mailer');
+const push = require('./push');
 const { explicarError } = require('../db/errores');
 const { describirFrecuencia } = require('./fechas');
-const { ahoraEn, preferencias, debeAvisar, tocaDosisPorHora } = require('./avisos');
+const { ahoraEn, preferencias, debeAvisar, tocaDosisPorHora, tocaRecordatorioAlta } = require('./avisos');
 
 // Avisos por correo. Cada usuario elige correo, hora y anticipación (services/avisos.js).
 // Cada minuto se revisa a quién le llegó su hora hoy (en TZ_CRON) y se le manda UN correo con
@@ -159,6 +160,7 @@ async function avisarA(u, hoy) {
     subject: `Recordatorio de medicación (${items.length})`,
     html: construirHtml(u.nombre || u.email, items),
   });
+  await push.avisarDosis(items); // y al celular del dueño y de su familia
   const ids = items.map((i) => i.id);
   await pool.query(`UPDATE medicaciones SET notificado = 1 WHERE id IN (${ids.map(() => '?').join(', ')})`, ids);
   await pool.query('UPDATE usuarios SET aviso_ultimo = ? WHERE id = ?', [hoy, u.id]);
@@ -174,9 +176,55 @@ async function avisarHorarias(grupo) {
     subject: items.length === 1 ? `Es hora de la dosis: ${items[0].nombre} (${items[0].mascota})` : `Es hora de ${items.length} dosis`,
     html: construirHtml(grupo.usuario.usuario || grupo.usuario.email, items, { porHora: true }),
   });
+  await push.avisarDosis(items, { porHora: true });
   const ids = items.map((i) => i.id);
   await pool.query(`UPDATE medicaciones SET notificado = 1 WHERE id IN (${ids.map(() => '?').join(', ')})`, ids);
   return { avisos: items.length, destino: pref.destino };
+}
+
+// Cuentas activas, sin mascotas (propias ni de su familia), a las que todavía no se les recordó.
+async function recordarAltas(ahora, momento) {
+  const [cuentas] = await pool.query(
+    `SELECT ${COLUMNAS_USUARIO}, DATE_FORMAT(u.creado_en, '%Y-%m-%d') AS creado
+     FROM usuarios u
+     WHERE u.estado = 'activo' AND u.aviso_activo = 1 AND u.recordatorio_alta IS NULL
+       AND NOT EXISTS (SELECT 1 FROM acceso_mascotas a JOIN mascotas m ON m.id = a.mascota_id
+                       WHERE a.usuario_id = u.id AND m.activo = 1)`
+  );
+  let enviados = 0;
+  for (const u of cuentas) {
+    const pref = preferencias(u, porDefecto());
+    if (!tocaRecordatorioAlta({ creadoEn: u.creado, yaRecordado: false, mascotas: 0, activo: pref.activo }, pref, ahora)) continue;
+    const falla = fallas.get(u.id);
+    if (falla && momento.getTime() - falla < REINTENTO_MS) continue;
+    try {
+      await enviar({ to: pref.destino, subject: 'Te falta un paso para que Mi Fauna te avise', html: htmlRecordatorioAlta(u) });
+      await pool.query('UPDATE usuarios SET recordatorio_alta = ? WHERE id = ?', [ahora.fecha, u.id]);
+      fallas.delete(u.id);
+      enviados++;
+      console.log(`[avisos] Recordatorio de alta a ${pref.destino}`);
+    } catch (e) {
+      fallas.set(u.id, momento.getTime());
+      console.error(`[avisos] No se pudo mandar el recordatorio de alta a ${pref.destino}: ${explicarError(e)}`);
+    }
+  }
+  return enviados;
+}
+
+function htmlRecordatorioAlta(u) {
+  const nombre = esc((u.nombre || '').split(' ')[0] || '');
+  const p = 'margin:0 0 14px;color:#3e4944;font-size:14px;line-height:1.6';
+  return `
+  <div style="font-family:Inter,Segoe UI,Arial,sans-serif;max-width:600px;margin:auto;background:#f0fcf8;padding:24px">
+    <div style="background:#ffffff;border-radius:12px;padding:24px">
+      <p style="margin:0;color:#006b54;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase">Mi Fauna</p>
+      <h2 style="margin:6px 0 12px;color:#131e1c;font-size:20px">Hola${nombre ? ` ${nombre}` : ''}, todavía no cargaste a tu mascota</h2>
+      <p style="${p}">Te lleva un par de minutos: su nombre, su medicación o sus vacunas y cada cuánto van. Con eso calculamos solas las próximas dosis y te avisamos antes de cada una.</p>
+      <p style="${p}">Si alguien de tu familia ya la cargó, pedile que te sume desde la ficha de la mascota, en <strong>Familia</strong>, con este correo: ${esc(u.email)}.</p>
+      <p style="margin:0"><a href="${config.baseUrl}/app.html" style="display:inline-block;background:#006b54;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600">Cargar a mi mascota</a></p>
+      <p style="margin:20px 0 0;color:#6e7a74;font-size:12px">Es el único recordatorio de este tipo. Podés apagar los avisos desde la app, en Recordatorios &gt; Configurar avisos.</p>
+    </div>
+  </div>`;
 }
 
 // Revisión periódica (cada minuto): a quién le llegó su hora hoy.
@@ -204,6 +252,9 @@ async function revisar(momento = new Date()) {
       console.error(`[avisos] No se pudo avisar a ${pref.destino}: ${explicarError(e)}. Se reintenta en 15 minutos.`);
     }
   }
+
+  // Primer uso: un único correo a quien entró hace 2 días o más y no cargó ninguna mascota.
+  enviados += await recordarAltas(ahora, momento);
 
   // Cada N horas: a la hora de cada dosis, sin esperar la hora del resumen diario.
   for (const grupo of await horariasPendientes(ahora)) {

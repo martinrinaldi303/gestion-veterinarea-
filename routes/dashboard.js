@@ -8,7 +8,7 @@ const router = express.Router();
 router.use(requireAuth);
 
 // Mascotas vivas y activas del usuario (alias m)
-const VIVAS = 'm.usuario_id = ? AND m.activo = 1 AND m.fecha_deceso IS NULL';
+const VIVAS = 'm.id IN (SELECT a.mascota_id FROM acceso_mascotas a WHERE a.usuario_id = ?) AND m.activo = 1 AND m.fecha_deceso IS NULL';
 
 // Los últimos 12 meses como 'YYYY-MM', del más viejo al actual.
 function ultimosMeses(n = 12, hoy = new Date()) {
@@ -58,7 +58,7 @@ router.get('/dashboard', async (req, res, next) => {
            FROM dosis_aplicadas d
            JOIN medicaciones md ON md.id = d.medicacion_id
            JOIN mascotas m ON m.id = md.mascota_id
-           WHERE m.usuario_id = ? AND md.activo = 1 AND d.fecha >= ?
+           WHERE m.id IN (SELECT a.mascota_id FROM acceso_mascotas a WHERE a.usuario_id = ?) AND md.activo = 1 AND d.fecha >= ?
            GROUP BY mes`,
           [uid, `${meses[0]}-01`]
         ),

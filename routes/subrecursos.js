@@ -160,7 +160,7 @@ router.get('/medicaciones', async (req, res, next) => {
        FROM medicaciones md JOIN mascotas m ON m.id = md.mascota_id
        LEFT JOIN enfermedades e ON e.id = md.enfermedad_id AND e.mascota_id = md.mascota_id AND e.activo = 1
        LEFT JOIN intervenciones i ON i.id = md.intervencion_id AND i.mascota_id = md.mascota_id AND i.activo = 1
-       WHERE m.usuario_id = ? AND m.activo = 1 AND m.fecha_deceso IS NULL AND md.activo = 1
+       WHERE m.id IN (SELECT a.mascota_id FROM acceso_mascotas a WHERE a.usuario_id = ?) AND m.activo = 1 AND m.fecha_deceso IS NULL AND md.activo = 1
          ${tipo ? 'AND md.tipo = ?' : ''}
        ORDER BY md.proxima_fecha IS NULL, md.proxima_fecha, md.proxima_hora, m.nombre`,
       tipo ? [req.user.id, tipo] : [req.user.id]

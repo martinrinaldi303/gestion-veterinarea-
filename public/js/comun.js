@@ -631,6 +631,10 @@
             <div class="mt-2 pt-2 border-t border-borde hidden md:block">
               <button type="button" class="nav-item foco w-full" data-abrir-celular>${icono('smartphone')}<span>Abrir en el celular</span></button>
             </div>
+            <div class="mt-2 pt-2 border-t border-borde" data-bloque-instalar hidden>
+              <button type="button" class="nav-item foco w-full" data-instalar-app>${icono('install_mobile')}<span>Instalar la app</span></button>
+            </div>
+            <a class="nav-item foco" href="/ayuda.html">${icono('help')}<span>Cómo se usa</span></a>
           </nav>
         </div>
         <div class="m-3 p-3 rounded-xl bg-surface-container-low flex flex-col gap-2" data-estado-mail></div>
@@ -667,6 +671,8 @@
       if (e.target.closest('a')) abrirNav(false);
     });
     lateral.querySelector('[data-abrir-celular]').addEventListener('click', abrirEnCelular);
+    lateral.querySelector('[data-instalar-app]').addEventListener('click', instalarApp);
+    mostrarInstalar();
 
     superior.querySelector('[data-salir]').addEventListener('click', async () => {
       await fetch('/auth/logout', { method: 'POST' }).catch(() => {});
@@ -740,8 +746,11 @@
       }</p>
       ${pendiente}
       <button type="button" class="btn btn-secundario btn-sm" data-config-avisos>${icono('tune')}Configurar avisos</button>
+      ${pushDisponible() ? `<button type="button" class="btn btn-secundario btn-sm" data-avisos-push>${icono('notifications_active')}Avisos en este dispositivo</button>` : ''}
       <button type="button" class="btn btn-secundario btn-sm md:hidden" data-notificar-lateral>${icono('outgoing_mail')}Revisar avisos ahora</button>`;
     cont.querySelector('[data-config-avisos]').addEventListener('click', abrirConfigAvisos);
+    const botonPush = cont.querySelector('[data-avisos-push]');
+    if (botonPush) botonPush.addEventListener('click', abrirAvisosPush);
     // En pantallas chicas el botón "Notificar" de la barra superior no entra: va acá.
     cont.querySelector('[data-notificar-lateral]').addEventListener('click', notificarAhora);
   }
@@ -983,6 +992,131 @@
   }
 
   // Arranque común: carcasa, estado del sistema y usuario. Devuelve null si no hay base.
+  // ---------------------------------------------------------------- app instalable y push
+  // El service worker (/sw.js) hace que la app se pueda instalar y recibe las notificaciones.
+  const registroSW = 'serviceWorker' in navigator
+    ? navigator.serviceWorker.register('/sw.js').catch(() => null)
+    : Promise.resolve(null);
+
+  let pedidoInstalar = null; // evento que guarda Chrome para mostrar "Instalar" cuando queramos
+  const esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const instalada = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    pedidoInstalar = e;
+    mostrarInstalar();
+  });
+  window.addEventListener('appinstalled', () => {
+    pedidoInstalar = null;
+    mostrarInstalar();
+    avisar('Listo: Mi Fauna quedó instalada.');
+  });
+
+  function mostrarInstalar() {
+    const bloque = document.querySelector('[data-bloque-instalar]');
+    if (bloque) bloque.hidden = instalada() || !(pedidoInstalar || esIOS);
+  }
+
+  async function instalarApp() {
+    if (pedidoInstalar) {
+      pedidoInstalar.prompt();
+      await pedidoInstalar.userChoice.catch(() => null);
+      pedidoInstalar = null;
+      mostrarInstalar();
+      return;
+    }
+    // iPhone/iPad: Safari no tiene botón de instalar; se hace desde Compartir.
+    abrirModal({
+      titulo: 'Instalar Mi Fauna en el iPhone',
+      cuerpo: `<ol class="list-decimal pl-5 flex flex-col gap-2 text-body-md">
+        <li>Abrí Mi Fauna en <strong>Safari</strong>.</li>
+        <li>Tocá el botón <strong>Compartir</strong> (el cuadrado con la flecha hacia arriba).</li>
+        <li>Elegí <strong>Agregar a inicio</strong> y después <strong>Agregar</strong>.</li>
+      </ol>
+      <p class="text-body-sm text-on-surface-variant mt-3">Queda como una app más. En el iPhone, las notificaciones sólo funcionan abriendo Mi Fauna desde ese ícono.</p>`,
+    });
+  }
+
+  const pushDisponible = () => Boolean(Estado.push && Estado.push.activo) && 'PushManager' in window && 'Notification' in window;
+
+  // La clave pública VAPID viene en base64url; el navegador la pide en bytes.
+  function claveEnBytes(base64) {
+    const relleno = '='.repeat((4 - (base64.length % 4)) % 4);
+    const bin = atob((base64 + relleno).replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(bin, (ch) => ch.charCodeAt(0));
+  }
+
+  async function suscripcionActual() {
+    const reg = await registroSW;
+    return reg ? reg.pushManager.getSubscription() : null;
+  }
+
+  async function activarPush() {
+    const reg = await registroSW;
+    if (!reg) throw new Error('Este navegador no permite notificaciones.');
+    const permiso = await Notification.requestPermission();
+    if (permiso !== 'granted') throw new Error('No diste permiso para las notificaciones. Lo podés cambiar en la configuración del navegador.');
+    const sub = (await reg.pushManager.getSubscription()) ||
+      (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: claveEnBytes(Estado.push.clave) }));
+    await api('/api/push/suscribir', { metodo: 'POST', cuerpo: { suscripcion: sub.toJSON() } });
+  }
+
+  async function desactivarPush() {
+    const sub = await suscripcionActual();
+    if (!sub) return;
+    await api('/api/push/desuscribir', { metodo: 'POST', cuerpo: { endpoint: sub.endpoint } });
+    await sub.unsubscribe().catch(() => {});
+  }
+
+  async function abrirAvisosPush() {
+    const modal = abrirModal({
+      titulo: 'Avisos en este dispositivo',
+      subtitulo: 'Te llega una notificación cuando se acerca una dosis o cuando es la hora de darla, además del correo. También le llega a tu familia, si la sumaste.',
+      cuerpo: '<div data-panel-push></div>',
+    });
+    const raiz = modal.cuerpo.querySelector('[data-panel-push]');
+    async function pintar() {
+      raiz.innerHTML = cargando('Revisando...');
+      if (esIOS && !instalada()) {
+        raiz.innerHTML = `<p class="text-body-md">En el iPhone, primero instalá Mi Fauna en la pantalla de inicio y abrila desde ese ícono. Ahí vas a poder activar los avisos.</p>
+          <button type="button" class="btn btn-primario mt-4" data-como>${icono('install_mobile')}Cómo instalarla</button>`;
+        raiz.querySelector('[data-como]').addEventListener('click', () => { modal.cerrar(); instalarApp(); });
+        return;
+      }
+      const denegado = Notification.permission === 'denied';
+      const sub = await suscripcionActual().catch(() => null);
+      if (sub && !denegado) {
+        raiz.innerHTML = `<p class="flex items-center gap-2 text-body-md">${insignia('Activados', 'ok', 'notifications_active')} en este dispositivo.</p>
+          <div class="flex flex-wrap gap-2 mt-4">
+            <button type="button" class="btn btn-secundario" data-probar>${icono('send')}Mandarme una prueba</button>
+            <button type="button" class="btn btn-fantasma" data-apagar>${icono('notifications_off')}Desactivar</button>
+          </div>`;
+        raiz.querySelector('[data-probar]').addEventListener('click', async () => {
+          try {
+            const r = await api('/api/push/prueba', { metodo: 'POST' });
+            avisar(r.enviados ? 'Listo: te mandamos una notificación de prueba.' : 'No se pudo entregar. Probá desactivar y volver a activar.', r.enviados ? 'ok' : 'error');
+          } catch (e) { avisar(e.message, 'error'); }
+        });
+        raiz.querySelector('[data-apagar]').addEventListener('click', async () => {
+          try { await desactivarPush(); avisar('Avisos desactivados en este dispositivo.'); pintar(); } catch (e) { avisar(e.message, 'error'); }
+        });
+        return;
+      }
+      raiz.innerHTML = denegado
+        ? '<p class="text-body-md">Bloqueaste las notificaciones de Mi Fauna en este navegador. Para activarlas, permitilas desde el candado que está al lado de la dirección y volvé a esta ventana.</p>'
+        : `<p class="text-body-md">El navegador te va a pedir permiso. Podés activarlos en cada celular o computadora que uses.</p>
+          <button type="button" class="btn btn-primario mt-4" data-activar>${icono('notifications_active')}Activar avisos</button>`;
+      const activar = raiz.querySelector('[data-activar]');
+      if (activar) {
+        activar.addEventListener('click', async () => {
+          activar.disabled = true;
+          try { await activarPush(); avisar('Listo: los avisos llegan a este dispositivo.'); pintar(); } catch (e) { avisar(e.message, 'error'); activar.disabled = false; }
+        });
+      }
+    }
+    pintar();
+  }
+
   async function iniciarPagina(activo) {
     montarCarcasa(activo);
     let salud;
@@ -1009,6 +1143,10 @@
     try {
       await cargarAvisos();
     } catch (e) { /* el recuadro de Recordatorios queda sin detalle; la página sigue */ }
+    try {
+      Estado.push = await api('/api/push');
+      pintarEstadoMail();
+    } catch (e) { /* sin push: el botón no aparece */ }
     return user;
   }
 

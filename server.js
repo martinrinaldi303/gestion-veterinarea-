@@ -43,6 +43,8 @@ app.use(express.json({ limit: '1mb' }));
 app.use(
   session({
     secret: config.session.secret,
+    // En MySQL (lib/sesiones.js): un deploy o un reinicio ya no desloguea a nadie.
+    store: new (require('./lib/sesiones').AlmacenMysql)(require('./db/pool')),
     resave: false,
     saveUninitialized: false,
     // secure 'auto': Secure cuando el pedido es https (en producción lo decide forzarHttps a
@@ -64,6 +66,8 @@ app.use('/api', require('./routes/asistente'));
 app.use('/api', require('./routes/notificaciones'));
 app.use('/api', require('./routes/avisos')); // preferencias de avisos de cada usuario
 app.use('/api', require('./routes/red'));
+app.use('/api', require('./routes/cuidadores')); // familia: otras cuentas que cuidan una mascota
+app.use('/api', require('./routes/push')); // notificaciones al celular (services/push.js)
 app.use('/api', compartir.privado); // el dueño crea y corta sus links
 app.use('/api', require('./routes/admin')); // /api/admin/*: sólo administradores
 app.use('/api', (req, res) => res.status(404).json({ error: 'Ruta no encontrada' }));

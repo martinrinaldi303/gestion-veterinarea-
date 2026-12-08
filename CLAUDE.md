@@ -39,7 +39,9 @@ Para probar de punta a punta contra otra base o puerto sin tocar el `.env`:
 Producción: https://mifauna.miiaia.com, en el VPS de MIIA (pm2 `mifauna`, 127.0.0.1:3100, detrás
 de nginx :80 y Cloudflare Flexible). Se actualiza con `bash deploy/subir.sh`, que **nunca** sube
 `.env` ni `deploy/.env.produccion` (tienen claves); el `.env` del server se cambia aparte. Todo
-está en `deploy/DESPLIEGUE.md`. Deployar reinicia el proceso y desloguea a todos (sesión en memoria).
+está en `deploy/DESPLIEGUE.md`. Las sesiones se guardan en MySQL (`lib/sesiones.js`, tabla `sesiones`): un deploy
+no desloguea a nadie. `deploy/bajar-copias.sh` baja a la PC (`backups/servidor/`) los backups que el server
+hace cada 6 h; `deploy/` y `backups/` no van a GitHub.
 
 ## Arquitectura
 
@@ -75,9 +77,15 @@ Cada router de `/api` hace `router.use(requireAuth)`, que responde **401 JSON** 
 el redirect al login lo hace el front). Por eso cualquier ruta pública de `/api` se monta antes de
 la sesión, como `salud`.
 
-### Propiedad de los datos
-Todo cuelga de `mascotas.usuario_id`. Para tablas hijas se usa `mascotaDe` / `registroDe`
-(`lib/db.js`), que hacen el join con `mascotas`: un registro ajeno da **404**, no 403.
+### Propiedad de los datos y familia
+Cada mascota tiene un dueño (`mascotas.usuario_id`) y puede tener **cuidadores** (`cuidadores`, por correo,
+`routes/cuidadores.js`). Quién ve qué lo decide la vista **`acceso_mascotas`** (`usuario_id`, `mascota_id`,
+`es_dueno`), definida al final de `db/schema.sql` (`CREATE OR REPLACE VIEW`, corre en cada arranque). Toda
+consulta de "mis mascotas" filtra con `m.id IN (SELECT mascota_id FROM acceso_mascotas WHERE usuario_id = ?)`,
+**nunca** con `m.usuario_id = ?`. `mascotaDe` / `registroDe` (`lib/db.js`) hacen el join con la vista y traen
+`es_dueno`: un registro ajeno da **404**. Lo que sólo puede el dueño (dar de baja, reactivar, deceso, links
+compartidos, sumar o quitar cuidadores) pasa por `soloDueno`, que da **403** a un cuidador. Los avisos por
+correo van sólo al dueño; las notificaciones push, al dueño y a sus cuidadores.
 
 ### Cuentas, roles y administración
 Multiusuario con Google: cada cuenta es una fila de `usuarios` y sólo ve lo suyo. El rol que vale
@@ -179,6 +187,13 @@ texto antes de buscar claves; si sólo se nombra una mascota, la intención es `
 de `HANDLERS` devuelve `{ respuesta, grafico? }` con
 `grafico = { tipo: 'bar'|'line', titulo, labels, datos, unidad, horizontal, negativosCriticos, color }`,
 que el front dibuja a la derecha del chat (`negativosCriticos`: días < 0 = vencido, en rojo). Al agregar o reordenar intenciones, cubrir el caso en `tests/asistente.test.js`.
+
+### Notificaciones push y app instalable
+`public/manifest.webmanifest` + `public/sw.js` (sin caché: sólo instalación y push). `services/push.js`
+(`web-push`, claves `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`, `npm run vapid`) manda un aviso junto con cada
+correo de `notificaciones.js` a todos los que ven la mascota; una suscripción vencida (404/410) se borra.
+Rutas en `routes/push.js`; en el front, `comun.js` ("Instalar la app", "Avisos en este dispositivo"). El
+navegador integrado de Claude no registra service workers: probar en Chrome.
 
 ### Avisos por mail
 Cada usuario elige sus avisos (`usuarios.aviso_activo`, `aviso_email` (NULL = el de la cuenta),

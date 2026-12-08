@@ -66,7 +66,7 @@ async function medicaciones(ctx, { tipo, futuras, atrasadas } = {}) {
   const [rows] = await pool.query(
     `SELECT md.*, m.nombre AS mascota FROM medicaciones md
      JOIN mascotas m ON m.id = md.mascota_id
-     WHERE m.usuario_id = ? AND m.activo = 1 AND m.fecha_deceso IS NULL AND md.activo = 1
+     WHERE m.id IN (SELECT a.mascota_id FROM acceso_mascotas a WHERE a.usuario_id = ?) AND m.activo = 1 AND m.fecha_deceso IS NULL AND md.activo = 1
        ${f.sql}${extra}
      ORDER BY md.proxima_fecha IS NULL, md.proxima_fecha, md.proxima_hora, m.nombre LIMIT 40`,
     params
@@ -201,7 +201,7 @@ const HANDLERS = {
        FROM dosis_aplicadas d
        JOIN medicaciones md ON md.id = d.medicacion_id
        JOIN mascotas m ON m.id = md.mascota_id
-       WHERE m.usuario_id = ? AND md.activo = 1 ${f.sql} AND d.fecha >= ?
+       WHERE m.id IN (SELECT a.mascota_id FROM acceso_mascotas a WHERE a.usuario_id = ?) AND md.activo = 1 ${f.sql} AND d.fecha >= ?
        GROUP BY mes`,
       [ctx.uid, ...f.params, `${meses[0]}-01`]
     );
@@ -210,7 +210,7 @@ const HANDLERS = {
        FROM dosis_aplicadas d
        JOIN medicaciones md ON md.id = d.medicacion_id
        JOIN mascotas m ON m.id = md.mascota_id
-       WHERE m.usuario_id = ? AND md.activo = 1 ${f.sql}
+       WHERE m.id IN (SELECT a.mascota_id FROM acceso_mascotas a WHERE a.usuario_id = ?) AND md.activo = 1 ${f.sql}
        ORDER BY d.fecha DESC, d.id DESC LIMIT 6`,
       [ctx.uid, ...f.params]
     );
@@ -323,7 +323,7 @@ const HANDLERS = {
          (SELECT GROUP_CONCAT(md.nombre ORDER BY md.nombre SEPARATOR ', ') FROM medicaciones md
            WHERE md.enfermedad_id = e.id AND md.mascota_id = e.mascota_id AND md.activo = 1) AS medicacion
        FROM enfermedades e JOIN mascotas m ON m.id = e.mascota_id
-       WHERE m.usuario_id = ? AND m.activo = 1 AND e.activo = 1 ${f.sql}
+       WHERE m.id IN (SELECT a.mascota_id FROM acceso_mascotas a WHERE a.usuario_id = ?) AND m.activo = 1 AND e.activo = 1 ${f.sql}
        ORDER BY e.estado = 'tratada', e.fecha_diagnostico DESC`,
       [ctx.uid, ...f.params]
     );
@@ -356,7 +356,7 @@ const HANDLERS = {
     const [filas] = await pool.query(
       `SELECT i.nombre, i.tipo, i.fecha, m.nombre AS mascota
        FROM intervenciones i JOIN mascotas m ON m.id = i.mascota_id
-       WHERE m.usuario_id = ? AND m.activo = 1 AND i.activo = 1 ${f.sql}
+       WHERE m.id IN (SELECT a.mascota_id FROM acceso_mascotas a WHERE a.usuario_id = ?) AND m.activo = 1 AND i.activo = 1 ${f.sql}
        ORDER BY i.fecha IS NULL, i.fecha DESC`,
       [ctx.uid, ...f.params]
     );
@@ -493,7 +493,7 @@ const HANDLERS = {
          SUM(md.proxima_fecha BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 7 DAY)) AS semana,
          SUM(md.proxima_fecha < CURDATE()) AS atrasadas
        FROM medicaciones md JOIN mascotas m ON m.id = md.mascota_id
-       WHERE m.usuario_id = ? AND m.activo = 1 AND m.fecha_deceso IS NULL AND md.activo = 1`,
+       WHERE m.id IN (SELECT a.mascota_id FROM acceso_mascotas a WHERE a.usuario_id = ?) AND m.activo = 1 AND m.fecha_deceso IS NULL AND md.activo = 1`,
       [ctx.uid]
     );
     const semana = Number(c.semana || 0);
@@ -519,7 +519,7 @@ const HANDLERS = {
 async function responder(usuarioId, pregunta) {
   const [mascotas] = await pool.query(
     `SELECT id, nombre, tipo_animal, peso_kg, fecha_nacimiento, fecha_deceso, tipo_alimento, activo
-     FROM mascotas WHERE usuario_id = ? ORDER BY nombre`,
+     FROM mascotas m WHERE m.id IN (SELECT a.mascota_id FROM acceso_mascotas a WHERE a.usuario_id = ?) ORDER BY nombre`,
     [usuarioId]
   );
   const { intencion, mascota, entendida } = detectar(pregunta, mascotas);

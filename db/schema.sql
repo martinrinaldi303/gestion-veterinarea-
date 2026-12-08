@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS usuarios (
   aviso_hora CHAR(5) NULL,                 -- 'HH:MM' en TZ_CRON; NULL = NOTIF_HORA
   aviso_dias INT NULL,                     -- días de anticipación; NULL = NOTIF_DIAS_ANTICIPACION
   aviso_ultimo DATE NULL,                  -- último día en que se le mandó el aviso (uno por día)
+  recordatorio_alta DATE NULL,             -- cuándo se le recordó cargar su primera mascota (una vez)
   creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -146,3 +147,48 @@ CREATE TABLE IF NOT EXISTS compartidos (
     REFERENCES mascotas(id) ON DELETE CASCADE,
   INDEX idx_comp_mascota (mascota_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Sesiones de login (lib/sesiones.js). Antes vivían en memoria: cada deploy deslogueaba a todos.
+CREATE TABLE IF NOT EXISTS sesiones (
+  sid VARCHAR(128) NOT NULL PRIMARY KEY,
+  expira BIGINT NOT NULL,                  -- milisegundos desde 1970
+  datos MEDIUMTEXT NOT NULL,
+  INDEX idx_sesion_expira (expira)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Familia: otras cuentas (por correo) que cuidan una mascota. Nada se borra: activo = 0.
+CREATE TABLE IF NOT EXISTS cuidadores (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  mascota_id INT NOT NULL,
+  email VARCHAR(255) NOT NULL,             -- en minúsculas; vale apenas esa cuenta entra con Google
+  activo TINYINT(1) NOT NULL DEFAULT 1,
+  creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_cuidador_mascota FOREIGN KEY (mascota_id)
+    REFERENCES mascotas(id) ON DELETE CASCADE,
+  UNIQUE KEY uq_cuidador (mascota_id, email),
+  INDEX idx_cuidador_email (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Notificaciones push: una fila por navegador o celular donde el usuario las activó.
+CREATE TABLE IF NOT EXISTS push_suscripciones (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  usuario_id INT NOT NULL,
+  endpoint VARCHAR(700) NOT NULL,
+  p256dh VARCHAR(255) NOT NULL,
+  auth VARCHAR(255) NOT NULL,
+  creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_push_usuario FOREIGN KEY (usuario_id)
+    REFERENCES usuarios(id) ON DELETE CASCADE,
+  UNIQUE KEY uq_push_endpoint (endpoint(255))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Quién puede ver cada mascota: su dueño (es_dueno = 1) y sus cuidadores activos (0).
+-- Toda consulta de "mis mascotas" filtra por acá, no por mascotas.usuario_id.
+CREATE OR REPLACE VIEW acceso_mascotas AS
+  SELECT m.id AS mascota_id, m.usuario_id, 1 AS es_dueno FROM mascotas m
+  UNION
+  SELECT c.mascota_id, u.id AS usuario_id, 0 AS es_dueno
+  FROM cuidadores c
+  JOIN mascotas m ON m.id = c.mascota_id
+  JOIN usuarios u ON u.email = c.email AND u.id <> m.usuario_id
+  WHERE c.activo = 1;
