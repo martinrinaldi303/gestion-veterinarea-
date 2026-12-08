@@ -233,7 +233,7 @@
       )}
       ${
         lista.length
-          ? `<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">${lista.map(tarjetaMascota).join('')}</div>`
+          ? `<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 entrada-escalonada">${lista.map(tarjetaMascota).join('')}</div>`
           : `<div class="tarjeta">${estadoVacio({
               icono: 'pets',
               titulo: conBaja ? 'No hay mascotas registradas' : 'No hay mascotas activas',
