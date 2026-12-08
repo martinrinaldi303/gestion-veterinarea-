@@ -34,6 +34,12 @@ ingreso con **Google**, un **dashboard** y un **asistente** que responde con gr�
 - **Nada se borra**: las mascotas se dan de baja o se registra el deceso, y se pueden reactivar.
 - **Multiusuario con Google**: cada persona entra con su cuenta y ve sólo sus mascotas; los avisos
   le llegan a su correo (el de la cuenta u otro que elija).
+- **Familia**: el dueño suma por correo a quienes también cuidan a la mascota (botón "Familia" en la
+  ficha). Ven todo, cargan datos y registran dosis; sólo el dueño la da de baja o la comparte.
+- **App instalable y notificaciones**: se instala en el celular o la PC ("Instalar la app") y los
+  avisos también llegan como notificación ("Avisos en este dispositivo"), al dueño y a su familia.
+- **Bienvenida para cuentas nuevas** y un único correo a los 2 días si todavía no cargaron una mascota.
+- **Manual de uso** en `/ayuda.html` y **privacidad** en `/privacidad.html`.
 - **Panel de administración**: CPU, memoria RAM, disco, tiempo encendido, usuarios en línea y
   cuentas (agregar, hacer admin, suspender y reactivar).
 
@@ -166,6 +172,18 @@ MAIL_FROM="Gestión Veterinaria <tucuenta@gmail.com>"
   eligió los suyos.
 - Si el envío falla (por ejemplo, la contraseña está mal), se reintenta a los 15 minutos; el error
   queda en la consola del servidor.
+
+## Notificaciones push
+
+Opcionales. Generá las claves una sola vez y pegalas en el `.env`:
+
+```bash
+npm run vapid
+```
+
+Sin `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY` la app funciona igual, pero no aparece "Avisos en este
+dispositivo". Las notificaciones necesitan https (o `localhost`). En el iPhone sólo funcionan con la
+app instalada en la pantalla de inicio.
 
 ## Problemas comunes
 
