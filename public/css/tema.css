@@ -486,3 +486,44 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .documento summary { cursor: pointer; font-weight: 600; }
 .documento details[open] summary { margin-bottom: 0.5rem; }
 .documento kbd { font-family: inherit; font-size: 0.8125rem; padding: 0.05rem 0.4rem; border: 1px solid rgb(var(--c-borde)); border-radius: 0.375rem; background: rgb(var(--c-surface-container-low)); }
+
+/* ---------- Animaciones ----------
+   Sutiles y sólo para quien no pidió "reducir movimiento" en su sistema (accesibilidad). */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes aparecer { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes subir { from { opacity: 0; transform: translateY(0.75rem) scale(0.98); } to { opacity: 1; transform: none; } }
+  @keyframes deslizar { from { opacity: 0; transform: translateY(1rem); } to { opacity: 1; transform: none; } }
+  @keyframes tilde { 0% { transform: scale(0.4); opacity: 0; } 60% { transform: scale(1.2); opacity: 1; } 100% { transform: scale(1); } }
+
+  .modal-fondo { animation: aparecer 0.18s ease-out; }
+  .modal-caja { animation: subir 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .menu-flotante { animation: subir 0.14s ease-out; }
+  .aviso-flotante { animation: deslizar 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .aviso-flotante > .material-symbols-outlined:first-child { animation: tilde 0.4s 0.1s both; }
+
+  /* Tarjetas del dashboard y de mascotas: entran escalonadas al cargar la vista. */
+  [aria-label="Resumen"] > *, .entrada-escalonada > * { animation: deslizar 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  [aria-label="Resumen"] > :nth-child(2), .entrada-escalonada > :nth-child(2) { animation-delay: 0.05s; }
+  [aria-label="Resumen"] > :nth-child(3), .entrada-escalonada > :nth-child(3) { animation-delay: 0.1s; }
+  [aria-label="Resumen"] > :nth-child(4), .entrada-escalonada > :nth-child(4) { animation-delay: 0.15s; }
+  .entrada-escalonada > :nth-child(n + 5) { animation-delay: 0.2s; }
+
+  .btn { transition: background-color 0.15s, transform 0.1s; }
+  .btn:active:not([disabled]) { transform: scale(0.97); }
+}
+
+/* ---------- Ilustración del login (index.html) ---------- */
+.ilustracion * { transform-box: fill-box; transform-origin: center; }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes il-dibujar { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+  @keyframes il-flotar { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+  @keyframes il-latido { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.15); } 30% { transform: scale(1); } 45% { transform: scale(1.1); } }
+  @keyframes il-brillo { 0%, 100% { opacity: 0.2; transform: scale(0.7) rotate(0deg); } 50% { opacity: 1; transform: scale(1.1) rotate(20deg); } }
+  @keyframes il-aparecer { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
+
+  .ilustracion .il-trazo { stroke-dasharray: 100; animation: il-dibujar 1.6s cubic-bezier(0.4, 0, 0.2, 1) both; }
+  .ilustracion .il-flotar { animation: il-flotar 5s ease-in-out infinite; animation-delay: calc(1.6s + var(--d, 0s)); }
+  .ilustracion .il-latido { animation: il-aparecer 0.5s 1.4s both, il-latido 2.4s 2s ease-in-out infinite; }
+  .ilustracion .il-brillo { animation: il-brillo 3s ease-in-out infinite; animation-delay: var(--d, 0s); }
+  .ilustracion .il-huella { animation: il-aparecer 0.6s both; animation-delay: calc(0.8s + var(--d, 0s)); }
+}
