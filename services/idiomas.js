@@ -1021,6 +1021,13 @@
     } catch (e) { /* sin almacenamiento */ }
     const idioma = elegido || elegirIdioma(navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language]);
     document.documentElement.lang = idioma;
+    // Si la persona eligió el idioma con el botón, el traductor de Chrome no tiene que pisarlo (con
+    // "traducir siempre del inglés", elegir English volvía a mostrar todo en español, mal traducido).
+    // Sin elección, Chrome puede traducir: le sirve a quien no lee ni español ni inglés.
+    if (elegido) {
+      document.documentElement.setAttribute('translate', 'no');
+      document.documentElement.classList.add('notranslate');
+    }
     // El servidor lo lee de esta cookie cuando el pedido no trae X-Idioma (páginas, redirects).
     const guardarCookie = (i) => {
       document.cookie = `idioma=${i}; path=/; max-age=31536000; samesite=lax`;

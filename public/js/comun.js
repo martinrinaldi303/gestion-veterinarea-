@@ -528,7 +528,9 @@
   }
 
   // opciones: [{ texto, icono, accion, peligro }] o '-' para un separador
-  function abrirMenu(boton, opciones) {
+  // traducible: false marca el menú para que el traductor de Chrome no lo toque (el de idiomas: si no,
+  // "English" se traduce a "Español" y las dos opciones dicen lo mismo).
+  function abrirMenu(boton, opciones, { traducible = true } = {}) {
     const yaAbierto = boton.getAttribute('aria-expanded') === 'true';
     cerrarMenus();
     if (yaAbierto) return;
@@ -536,6 +538,7 @@
     menu.className = 'menu-flotante';
     menu.dataset.menu = '';
     menu.setAttribute('role', 'menu');
+    if (!traducible) menu.setAttribute('translate', 'no');
     menu.innerHTML = opciones
       .map((o, i) =>
         o === '-'
@@ -711,7 +714,7 @@
   // Botón de idioma (barra superior de la app, login, link compartido y manual): abre un menú
   // con los idiomas; al elegir uno se guarda y la página se recarga en ese idioma.
   function botonIdioma(clases = 'btn btn-fantasma btn-sm') {
-    return `<button type="button" class="${clases}" data-idioma aria-label="${t('Idioma')}" title="${t('Idioma')}" aria-haspopup="menu" aria-expanded="false">${icono('translate', '', 20)}<span class="text-label-md">${idioma.toUpperCase()}</span></button>`;
+    return `<button type="button" class="${clases}" data-idioma translate="no" aria-label="${t('Idioma')}" title="${t('Idioma')}" aria-haspopup="menu" aria-expanded="false">${icono('translate', '', 20)}<span class="text-label-md">${idioma.toUpperCase()}</span></button>`;
   }
 
   // Un <button data-idioma> vacío del HTML (login, ayuda) se completa acá con el ícono y el idioma.
@@ -724,12 +727,17 @@
         b.setAttribute('aria-haspopup', 'menu');
         b.setAttribute('aria-expanded', 'false');
       }
+      b.setAttribute('translate', 'no');
       b.addEventListener('click', () =>
-        abrirMenu(b, Idiomas.IDIOMAS.map((i) => ({
-          texto: Idiomas.NOMBRES[i],
-          icono: i === idioma ? 'check' : 'language',
-          accion: () => (i === idioma ? null : Idiomas.cambiar(i)),
-        })))
+        abrirMenu(
+          b,
+          Idiomas.IDIOMAS.map((i) => ({
+            texto: Idiomas.NOMBRES[i],
+            icono: i === idioma ? 'check' : 'language',
+            accion: () => (i === idioma ? null : Idiomas.cambiar(i)),
+          })),
+          { traducible: false }
+        )
       );
     });
   }

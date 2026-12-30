@@ -203,7 +203,9 @@ Estilo gettext: **el texto en español es la clave** y `services/idiomas.js` tie
   inglés primero), inglés si tiene inglés y no español, y si no, español. Se pone en `<html lang>` y en
   la cookie `idioma`. Lo detectado **nunca** se guarda en la cuenta: sólo lo que se elige con el botón.
   Todo ícono lleva `translate="no"` (lo pone `UI.icono`): si no, el traductor de Chrome "traduce" el
-  nombre del ícono ("search" -> "BUSCAR") y se ve la palabra gigante en lugar del dibujo. En el JS,
+  nombre del ícono ("search" -> "BUSCAR") y se ve la palabra gigante en lugar del dibujo. Si la
+  persona eligió el idioma, `<html>` lleva `translate="no"` (Chrome con "traducir siempre" volvía a
+  pasar a español la versión en inglés); el selector y su menú van siempre sin traducir. En el JS,
   `t('Texto con {nombre}', { nombre })` y `UI.plural(n, '{n} dosis', '{n} dosis')`. En el HTML fijo,
   `data-t` traduce el contenido del elemento (con los espacios normalizados: la clave es el HTML
   interno en una línea), `data-t-attr="aria-label,placeholder"` los atributos y
