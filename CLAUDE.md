@@ -137,11 +137,11 @@ de datos de ese archivo corren siempre, así que tienen que ser idempotentes.
   historial. Cambiar `proxima_fecha` o `proxima_hora` vuelve `notificado` a 0 (si queda igual, no).
   Las vacunas son medicaciones con `tipo = 'vacuna'`.
 - **Cada N horas: el reloj cuenta desde la última aplicación.** `hora_aplicacion` y `proxima_hora`
-  ('HH:MM' en `TZ_CRON`, también `dosis_aplicadas.hora`) sólo existen con `frecuencia_unidad =
+  ('HH:MM' en la zona del dueño, también `dosis_aplicadas.hora`) sólo existen con `frecuencia_unidad =
   'horas'`: ahí la hora de la última aplicación es obligatoria y `prepararMedicacion` calcula
   **siempre** la próxima con `proximaDosis` (`services/fechas.js`), ignorando la que mande el
   cliente; con días o más las dos horas se guardan NULL. "Registrar dosis" pide fecha y hora (sin
-  nada, usa la de ahora en `TZ_CRON`). En el front, "Última aplicación" nace **vacía** (no hoy):
+  nada, usa la de ahora en la zona del dueño). En el front, "Última aplicación" nace **vacía** (no hoy):
   si no, el plazo contaba desde el día en que se cargaba el dato. Para hoy está el botón "Ahora".
 - **Medicación de una enfermedad o intervención**: `medicaciones.enfermedad_id` o
   `intervencion_id` (como mucho uno: lo frena `prepararMedicacion`). Al asociarla desde la API,
@@ -243,8 +243,17 @@ Cada usuario elige sus avisos (`usuarios.aviso_activo`, `aviso_email` (NULL = el
 `aviso_hora` 'HH:MM', `aviso_dias` ∈ `DIAS_PERMITIDOS`); NULL toma `NOTIF_HORA` /
 `NOTIF_DIAS_ANTICIPACION`. Se editan con `GET/PUT /api/avisos` (`routes/avisos.js`) y
 `POST /api/avisos/prueba` manda un correo de muestra (límite: uno por minuto por usuario, no marca nada).
-La regla de "a quién le toca" es pura y está testeada: `services/avisos.js` (`ahoraEn` da fecha y hora
-en `TZ_CRON` con `Intl`, nunca la zona del servidor; `debeAvisar`) en `tests/avisos.test.js`.
+La regla de "a quién le toca" es pura y está testeada: `services/avisos.js` (`debeAvisar`) en `tests/avisos.test.js`.
+
+**Zona horaria** (`usuarios.zona`, nombre IANA; NULL = `TZ_CRON`): `lib/zona.js` (`zonaDe`, `ahoraDe`)
+da la fecha y hora de cada cuenta. En el servidor **nunca** usar `CURDATE()`, `hoyISO()` sin zona ni la
+hora del proceso para saber qué día es: `ahoraDe(req.user).fecha`. Las horas de una mascota son siempre
+las de su **dueño**: `aplicar` toma "ahora" de ahí, las medicaciones y la ficha viajan con `zona`, y a un
+cuidador que está en otra zona se le avisa qué hora anotar (`UI.notaZonaDueno`). El front guarda la del
+dispositivo sólo si la cuenta no tiene (`PUT /api/avisos/zona`) y después se elige en "Configurar
+avisos"; `Fechas.usarZona` fija la de la página. Cambiar de zona borra `aviso_ultimo` para no saltear
+un día. Con el cambio de horario de verano, una dosis cada N horas se corre una hora ese día (la cuenta
+es de reloj).
 
 `services/notificaciones.js` corre un cron **cada minuto**: a quien ya pasó su hora y no tiene
 `aviso_ultimo` de hoy le manda **un** correo con las dosis activas con `notificado = 0` y

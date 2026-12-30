@@ -16,9 +16,8 @@ const {
   validarVinculo,
   sincronizarPeso,
 } = require('../lib/db');
-const config = require('../config');
 const { proximaDosis, momento } = require('../services/fechas');
-const { ahoraEn } = require('../services/avisos');
+const { ahoraDe, zonaDe } = require('../lib/zona');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -114,7 +113,8 @@ for (const [tabla, def] of Object.entries(RECURSOS)) {
 
 // Registrar una dosis aplicada: queda en el historial y se reprograma la próxima según la
 // frecuencia, contando desde ESA aplicación (fecha y, si es cada N horas, hora). Una aplicación
-// anterior a la última sólo suma historial (no mueve el plan). Sin fecha: ahora (en TZ_CRON).
+// anterior a la última sólo suma historial (no mueve el plan). Sin fecha: ahora, en la zona
+// del dueño de la mascota (aunque la registre un cuidador desde otro país).
 router.post('/medicaciones/:id/aplicar', async (req, res, next) => {
   try {
     const id = idValido(req.params.id);
@@ -126,7 +126,8 @@ router.post('/medicaciones/:id/aplicar', async (req, res, next) => {
       req.body,
       { parcial: true }
     );
-    const ahora = ahoraEn(config.notificaciones.tz);
+    const [[dueno]] = await pool.query('SELECT u.zona FROM mascotas m JOIN usuarios u ON u.id = m.usuario_id WHERE m.id = ?', [med.mascota_id]);
+    const ahora = ahoraDe(dueno);
     const porHoras = med.frecuencia_unidad === 'horas';
     const aplicada = fecha || ahora.fecha;
     const horaAplicada = porHoras ? hora || (fecha ? null : ahora.hora) : null;
@@ -155,17 +156,18 @@ router.get('/medicaciones', async (req, res, next) => {
   try {
     const tipo = TIPOS_MEDICACION.includes(req.query.tipo) ? req.query.tipo : null;
     const [rows] = await pool.query(
-      `SELECT md.*, m.nombre AS mascota, DATEDIFF(md.proxima_fecha, CURDATE()) AS dias,
+      `SELECT md.*, m.nombre AS mascota, DATEDIFF(md.proxima_fecha, ?) AS dias, u.zona,
          e.nombre AS enfermedad, i.nombre AS intervencion
        FROM medicaciones md JOIN mascotas m ON m.id = md.mascota_id
+       JOIN usuarios u ON u.id = m.usuario_id
        LEFT JOIN enfermedades e ON e.id = md.enfermedad_id AND e.mascota_id = md.mascota_id AND e.activo = 1
        LEFT JOIN intervenciones i ON i.id = md.intervencion_id AND i.mascota_id = md.mascota_id AND i.activo = 1
        WHERE m.id IN (SELECT a.mascota_id FROM acceso_mascotas a WHERE a.usuario_id = ?) AND m.activo = 1 AND m.fecha_deceso IS NULL AND md.activo = 1
          ${tipo ? 'AND md.tipo = ?' : ''}
        ORDER BY md.proxima_fecha IS NULL, md.proxima_fecha, md.proxima_hora, m.nombre`,
-      tipo ? [req.user.id, tipo] : [req.user.id]
+      [ahoraDe(req.user).fecha, req.user.id, ...(tipo ? [tipo] : [])]
     );
-    res.json(rows);
+    res.json(rows.map((r) => ({ ...r, zona: zonaDe(r) }))); // las horas son las del dueño
   } catch (e) {
     next(e);
   }

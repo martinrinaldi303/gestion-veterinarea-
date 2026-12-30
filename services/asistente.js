@@ -1,6 +1,7 @@
 const pool = require('../db/pool');
 const { detectar, normalizar } = require('./intenciones');
-const { hoyISO, diasEntre, edadAnios, describirFrecuencia } = require('./fechas');
+const { ahoraDe } = require('../lib/zona');
+const { diasEntre, edadAnios, describirFrecuencia } = require('./fechas');
 const { traducir, normalizarIdioma, fechaCorta, MESES_CORTOS, LOCALES } = require('./idiomas');
 
 // Asistente por reglas: entiende la pregunta (services/intenciones.js), consulta los datos
@@ -75,8 +76,10 @@ async function medicaciones(ctx, { tipo, futuras, atrasadas } = {}) {
     extra += ' AND md.tipo = ?';
     params.push(tipo);
   }
-  if (futuras) extra += ' AND md.proxima_fecha >= CURDATE()';
-  if (atrasadas) extra += ' AND md.proxima_fecha < CURDATE()';
+  if (futuras || atrasadas) {
+    extra += futuras ? ' AND md.proxima_fecha >= ?' : ' AND md.proxima_fecha < ?';
+    params.push(ctx.hoy);
+  }
   const [rows] = await pool.query(
     `SELECT md.*, m.nombre AS mascota FROM medicaciones md
      JOIN mascotas m ON m.id = md.mascota_id
@@ -199,11 +202,10 @@ const HANDLERS = {
   async historial(ctx) {
     const { t, p } = ctx;
     const f = filtro(ctx);
-    const hoy = new Date();
+    const [anio, mes] = ctx.hoy.split('-').map(Number);
     const meses = [];
     for (let i = 11; i >= 0; i--) {
-      const d = new Date(hoy.getFullYear(), hoy.getMonth() - i, 1);
-      meses.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+      meses.push(new Date(Date.UTC(anio, mes - 1 - i, 1)).toISOString().slice(0, 7));
     }
     const [porMes] = await pool.query(
       `SELECT DATE_FORMAT(d.fecha, '%Y-%m') AS mes, COUNT(*) AS c
@@ -537,11 +539,11 @@ const HANDLERS = {
     });
     const [[c]] = await pool.query(
       `SELECT
-         SUM(md.proxima_fecha BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 7 DAY)) AS semana,
-         SUM(md.proxima_fecha < CURDATE()) AS atrasadas
+         SUM(md.proxima_fecha BETWEEN ? AND DATE_ADD(?, INTERVAL 7 DAY)) AS semana,
+         SUM(md.proxima_fecha < ?) AS atrasadas
        FROM medicaciones md JOIN mascotas m ON m.id = md.mascota_id
        WHERE m.id IN (SELECT a.mascota_id FROM acceso_mascotas a WHERE a.usuario_id = ?) AND m.activo = 1 AND m.fecha_deceso IS NULL AND md.activo = 1`,
-      [ctx.uid]
+      [ctx.hoy, ctx.hoy, ctx.hoy, ctx.uid]
     );
     const semana = Number(c.semana || 0);
     const atrasadas = Number(c.atrasadas || 0);
@@ -563,7 +565,8 @@ const HANDLERS = {
 };
 
 // idioma: 'es' | 'en' (el del pedido, req.idioma). La pregunta se entiende en los dos.
-async function responder(usuarioId, pregunta, idioma = 'es') {
+// zona: la de la cuenta (usuarios.zona), para saber qué día es hoy.
+async function responder(usuarioId, pregunta, idioma = 'es', zona = null) {
   const [mascotas] = await pool.query(
     `SELECT id, nombre, tipo_animal, peso_kg, fecha_nacimiento, fecha_deceso, tipo_alimento, activo
      FROM mascotas m WHERE m.id IN (SELECT a.mascota_id FROM acceso_mascotas a WHERE a.usuario_id = ?) ORDER BY nombre`,
@@ -573,7 +576,7 @@ async function responder(usuarioId, pregunta, idioma = 'es') {
   const lengua = normalizarIdioma(idioma) || 'es';
   const t = (texto, vars) => traducir(lengua, texto, vars);
   const p = (n, uno, varios, vars) => t(n === 1 ? uno : varios, { ...vars, n });
-  const ctx = { uid: usuarioId, mascota, mascotas, q: normalizar(pregunta), hoy: hoyISO(), idioma: lengua, t, p };
+  const ctx = { uid: usuarioId, mascota, mascotas, q: normalizar(pregunta), hoy: ahoraDe({ zona }).fecha, idioma: lengua, t, p };
   const salida = await HANDLERS[intencion](ctx, entendida);
   return { intencion, mascota_id: mascota ? mascota.id : null, ...salida };
 }

@@ -1,5 +1,6 @@
-// Utilidades de fechas PURAS (sin base, sin zona horaria): trabajan con 'YYYY-MM-DD' y, para
-// las frecuencias en horas, con 'HH:MM' (hora de reloj en TZ_CRON). Testeadas en tests/fechas.test.js.
+// Utilidades de fechas PURAS (sin base): trabajan con 'YYYY-MM-DD' y, para las frecuencias en horas,
+// con 'HH:MM' (hora de reloj en la zona del dueño de la mascota, lib/zona.js). La zona sólo importa
+// para saber qué día y qué hora es AHORA (ahoraEn). Testeadas en tests/fechas.test.js.
 //
 // Es UMD: en Node se usa con require(), y el MISMO archivo se sirve al navegador en
 // /js/fechas.js (ver server.js) como window.Fechas. Así el front calcula la próxima
@@ -58,13 +59,50 @@
     return new Date(Date.UTC(y, m, 0)).getUTCDate();
   }
 
-  // Fecha local de hoy (la de la PC donde corre el código).
-  function hoyISO(ahora = new Date()) {
+  // ---- zona horaria
+  const formatos = new Map(); // zona -> Intl.DateTimeFormat (crearlo es lento)
+  function formatoDe(zona) {
+    if (!formatos.has(zona)) {
+      formatos.set(zona, new Intl.DateTimeFormat('en-CA', {
+        timeZone: zona, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+      }));
+    }
+    return formatos.get(zona);
+  }
+
+  // Un nombre IANA que este entorno conoce ('Europe/Madrid'), no un desfasaje como '+02:00'.
+  function zonaValida(zona) {
+    if (typeof zona !== 'string' || zona.length > 64 || !/^[A-Za-z][A-Za-z0-9_+\-/]*$/.test(zona)) return false;
+    try {
+      formatoDe(zona);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // Fecha y hora "de reloj" en una zona horaria: { fecha: 'YYYY-MM-DD', hora: 'HH:MM' }.
+  function ahoraEn(zona, momento = new Date()) {
+    const v = Object.fromEntries(formatoDe(zona).formatToParts(momento).map((p) => [p.type, p.value]));
+    return { fecha: `${v.year}-${v.month}-${v.day}`, hora: `${v.hour}:${v.minute}` };
+  }
+
+  // SÓLO en el navegador: desde acá, "hoy" y "ahora" son los de esa zona (la de la cuenta, o la del
+  // dueño en la ficha de una mascota). En el servidor hay muchas personas a la vez: usar lib/zona.js.
+  let zonaActual = null;
+  function usarZona(zona) {
+    zonaActual = zonaValida(zona) ? zona : null;
+  }
+
+  // Fecha de hoy: en `zona`, en la elegida con usarZona o, si no hay, la de la PC.
+  function hoyISO(ahora = new Date(), zona = zonaActual) {
+    if (zona) return ahoraEn(zona, ahora).fecha;
     return aISO(ahora.getFullYear(), ahora.getMonth() + 1, ahora.getDate());
   }
 
-  // Hora local de ahora, 'HH:MM' (la de la PC donde corre el código).
-  function horaActual(ahora = new Date()) {
+  // Hora de ahora, 'HH:MM', con la misma regla que hoyISO.
+  function horaActual(ahora = new Date(), zona = zonaActual) {
+    if (zona) return ahoraEn(zona, ahora).hora;
     return `${pad(ahora.getHours())}:${pad(ahora.getMinutes())}`;
   }
 
@@ -141,6 +179,9 @@
     esFechaValida,
     horaValida,
     esPorHoras,
+    zonaValida,
+    ahoraEn,
+    usarZona,
     hoyISO,
     horaActual,
     sumarFrecuencia,

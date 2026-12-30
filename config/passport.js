@@ -11,7 +11,7 @@ passport.serializeUser((user, done) => done(null, user.id));
 passport.deserializeUser(async (id, done) => {
   try {
     const [rows] = await pool.query(
-      'SELECT id, email, nombre, foto_url, rol, estado, idioma FROM usuarios WHERE id = ?',
+      'SELECT id, email, nombre, foto_url, rol, estado, idioma, zona FROM usuarios WHERE id = ?',
       [id]
     );
     const u = rows[0];
@@ -23,6 +23,7 @@ passport.deserializeUser(async (id, done) => {
       foto_url: u.foto_url,
       rol: rolEfectivo(u, config.cuentas.admins),
       idioma: u.idioma,
+      zona: u.zona, // NULL: el front la detecta y la guarda (PUT /api/avisos/zona)
     });
   } catch (e) {
     return done(e);
