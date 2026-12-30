@@ -1,6 +1,7 @@
 const multer = require('multer');
 const config = require('../config');
 const { esErrorDeConexion, explicarError } = require('../db/errores');
+const { textoError } = require('../lib/idioma');
 
 // Manejador central de errores. Nunca vuelca el stack al cliente.
 // - Base caída        -> 503 con explicación (una sola línea en consola)
@@ -14,8 +15,8 @@ module.exports = function manejarErrores(err, req, res, next) {
   if (esErrorDeConexion(err)) {
     console.error(`[db] Sin conexión (${err.code}): ${explicarError(err)}`);
     return res.status(503).json({
-      error: 'No hay conexión con la base de datos.',
-      detalle: explicarError(err),
+      error: req.t('No hay conexión con la base de datos.'),
+      detalle: req.t(explicarError(err)),
       codigo: err.code,
     });
   }
@@ -23,15 +24,15 @@ module.exports = function manejarErrores(err, req, res, next) {
   if (err instanceof multer.MulterError) {
     const msg =
       err.code === 'LIMIT_FILE_SIZE'
-        ? `El archivo supera el máximo de ${config.uploads.maxMb} MB.`
-        : 'No se pudo subir el archivo.';
+        ? req.t('El archivo supera el máximo de {n} MB.', { n: config.uploads.maxMb })
+        : req.t('No se pudo subir el archivo.');
     return res.status(400).json({ error: msg });
   }
 
   if (err.status && err.status < 500) {
-    return res.status(err.status).json({ error: err.message });
+    return res.status(err.status).json({ error: textoError(req.idioma, err) });
   }
 
   console.error(err);
-  return res.status(500).json({ error: 'Error interno del servidor.' });
+  return res.status(500).json({ error: req.t('Error interno del servidor.') });
 };

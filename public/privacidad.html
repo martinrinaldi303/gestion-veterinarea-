@@ -7,7 +7,7 @@
     <link rel="icon" href="/icono.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <title>Privacidad · Mi Fauna</title>
+    <title data-t-titulo>Privacidad · Mi Fauna</title>
     <meta name="description" content="Qué datos guarda Mi Fauna, para qué los usa y cómo pedir que se borren." />
     <script>
       try {
@@ -22,6 +22,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block" rel="stylesheet" />
+    <script src="/js/idiomas.js"></script>
     <script src="/js/tailwind-3.4.17.js"></script>
     <script src="/js/tw-config.js"></script>
     <link rel="stylesheet" href="/css/tema.css" />
@@ -31,20 +32,22 @@
       <div class="max-w-3xl mx-auto h-14 px-4 flex items-center justify-between gap-3">
         <a href="/" class="flex items-center gap-2 no-underline">
           <span class="w-8 h-8 rounded-lg grid place-items-center bg-primary text-on-primary">
-            <span class="material-symbols-outlined" style="font-size: 18px" aria-hidden="true">pets</span>
+            <span translate="no" class="material-symbols-outlined" style="font-size: 18px" aria-hidden="true">pets</span>
           </span>
           <span class="text-headline-md">Mi Fauna</span>
         </a>
         <div class="flex items-center gap-1">
-          <a href="/ayuda.html" class="btn btn-fantasma btn-sm">Manual</a>
+          <a href="/ayuda.html" class="btn btn-fantasma btn-sm" data-t>Manual</a>
+          <button type="button" class="btn btn-fantasma btn-sm" data-idioma></button>
           <button type="button" class="btn btn-fantasma btn-icono" data-tema></button>
         </div>
       </div>
     </header>
 
-    <main class="max-w-3xl mx-auto px-4 py-8 documento">
+    <!-- Las dos versiones del texto: tema.css muestra la del idioma elegido y documento.js saca la otra. -->
+    <main class="max-w-3xl mx-auto px-4 py-8 documento" lang="es" data-version="es">
       <h1>Privacidad</h1>
-      <p class="nota">Última actualización: 7 de diciembre de 2026.</p>
+      <p class="nota">Última actualización: 30 de diciembre de 2026.</p>
 
       <p>
         Mi Fauna es una app para llevar la salud y la medicación de tus mascotas. Acá explicamos, sin
@@ -56,7 +59,7 @@
         <li><strong>De tu cuenta de Google:</strong> tu nombre, tu correo y tu foto de perfil. Nunca vemos tu contraseña.</li>
         <li><strong>Lo que cargás de tus mascotas:</strong> nombre, especie, peso, fechas, enfermedades, intervenciones, medicación, vacunas y observaciones.</li>
         <li><strong>Archivos que subís:</strong> la foto de cada mascota y el carnet de vacunación escaneado.</li>
-        <li><strong>Tus preferencias:</strong> a qué correo y a qué hora querés los avisos, y las personas que sumaste para cuidar a una mascota.</li>
+        <li><strong>Tus preferencias:</strong> a qué correo y a qué hora querés los avisos, el idioma que elegiste y las personas que sumaste para cuidar a una mascota.</li>
         <li><strong>Notificaciones en el celular:</strong> si las activás, la dirección técnica que tu navegador nos da para mandártelas.</li>
       </ul>
 
@@ -87,8 +90,8 @@
 
       <h2>Cookies</h2>
       <p>
-        Usamos una sola cookie, la que mantiene tu sesión abierta. No usamos cookies de publicidad ni de
-        estadísticas, ni te seguimos por otros sitios.
+        Usamos dos cookies: la que mantiene tu sesión abierta y la que recuerda el idioma que elegiste.
+        No usamos cookies de publicidad ni de estadísticas, ni te seguimos por otros sitios.
       </p>
 
       <h2>Cuánto tiempo los guardamos</h2>
@@ -117,6 +120,85 @@
 
       <h2>Cambios</h2>
       <p>Si esta página cambia, actualizamos la fecha de arriba.</p>
+    </main>
+
+    <main class="max-w-3xl mx-auto px-4 py-8 documento" lang="en" data-version="en">
+      <h1>Privacy</h1>
+      <p class="nota">Last updated: December 30, 2026.</p>
+
+      <p>
+        Mi Fauna is an app to keep track of your pets' health and medication. Here we explain, with no
+        fine print, what data it stores, what it uses it for and how to ask for it to be deleted.
+      </p>
+
+      <h2>What data we store</h2>
+      <ul>
+        <li><strong>From your Google account:</strong> your name, your email and your profile photo. We never see your password.</li>
+        <li><strong>What you add about your pets:</strong> name, species, weight, dates, conditions, procedures, medication, vaccines and notes.</li>
+        <li><strong>Files you upload:</strong> each pet's photo and the scanned vaccination card.</li>
+        <li><strong>Your preferences:</strong> which email and what time you want reminders, the language you chose, and the people you added to look after a pet.</li>
+        <li><strong>Phone notifications:</strong> if you turn them on, the technical address your browser gives us to send them.</li>
+      </ul>
+
+      <h2>What we use it for</h2>
+      <ul>
+        <li>To show you your information and work out the next doses.</li>
+        <li>To send you the email or phone reminders you set up.</li>
+        <li>So the people you choose can see it: your caregivers or anyone who has a link you shared.</li>
+      </ul>
+      <p>
+        <strong>We don't sell your data, we don't show ads and we don't use it for anything else.</strong>
+        The assistant runs on rules inside our server: your data is not sent to any artificial
+        intelligence service.
+      </p>
+
+      <h2>Who can see it</h2>
+      <ul>
+        <li><strong>You.</strong> Each account only sees its own pets.</li>
+        <li><strong>The people you add as caregivers</strong> of a pet, as long as you don't remove them.</li>
+        <li><strong>Anyone who has a shared link</strong> to a pet: it is read-only and you can cut it off whenever you want.</li>
+        <li><strong>The Mi Fauna administrator</strong> sees your name, your email and how many pets you have, but not their data.</li>
+      </ul>
+      <p>
+        To work we use third-party services: Google for signing in, Gmail to send the emails, your
+        browser's notification service for phone reminders, Cloudflare so the page loads fast and
+        safely, and a rented server where the database lives.
+      </p>
+
+      <h2>Cookies</h2>
+      <p>
+        We use two cookies: the one that keeps your session open and the one that remembers the
+        language you chose. We don't use advertising or analytics cookies, and we don't follow you
+        around other sites.
+      </p>
+
+      <h2>How long we keep it</h2>
+      <p>
+        As long as you have your account. When you archive a pet it is not deleted, so you don't lose
+        its history and can reactivate it. Database backups are kept for up to 60 days.
+      </p>
+
+      <h2>Your rights</h2>
+      <p>
+        You can ask to see, correct or delete all your data, including the account, by writing to
+        <a href="mailto:miia.ia.mercado@gmail.com">miia.ia.mercado@gmail.com</a>. We reply within 10
+        business days. If we ask you to confirm from your account's own email, it is to make sure it
+        is you.
+      </p>
+      <p class="nota">
+        In Argentina, Law 25,326 on the Protection of Personal Data gives you these rights. The Agency
+        for Access to Public Information is the supervisory authority and receives complaints.
+      </p>
+
+      <h2>Security</h2>
+      <p>
+        The connection is always encrypted (https), the session never travels unencrypted, files can
+        only be seen by their owner and the database cannot be reached from the internet. We make
+        backups several times a day.
+      </p>
+
+      <h2>Changes</h2>
+      <p>If this page changes, we update the date at the top.</p>
     </main>
 
     <script src="/js/fechas.js"></script>

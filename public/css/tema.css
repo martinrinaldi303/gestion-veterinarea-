@@ -464,6 +464,9 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 }
 
 /* ---------- Páginas de texto (privacidad.html, ayuda.html) ---------- */
+/* Páginas de texto con las dos versiones (ayuda, privacidad): se ve la del idioma de la página, que
+   idiomas.js pone en <html lang> antes de pintar; documento.js después saca la otra del documento. */
+html:not([lang="en"]) [data-version="en"], html[lang="en"] [data-version="es"] { display: none; }
 .documento { color: rgb(var(--c-on-surface)); line-height: 1.65; font-size: 0.9375rem; }
 .documento h1 { font-size: 1.75rem; line-height: 2.25rem; font-weight: 700; margin: 0 0 0.25rem; }
 .documento h2 { font-size: 1.25rem; line-height: 1.75rem; font-weight: 600; margin: 2.25rem 0 0.75rem; padding-top: 0.5rem; scroll-margin-top: 4.5rem; }

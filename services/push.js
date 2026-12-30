@@ -5,23 +5,27 @@
 const webpush = require('web-push');
 const pool = require('../db/pool');
 const config = require('../config');
+const { traducir, normalizarIdioma } = require('./idiomas');
 
 if (config.push.configurado) {
   webpush.setVapidDetails(config.push.sujeto, config.push.publica, config.push.privada);
 }
 
 // Arma el texto de un aviso con varias dosis. PURO (testeado en tests/push.test.js).
-function textoAviso(items, { porHora = false } = {}) {
-  const linea = (i) => `${i.nombre} para ${i.mascota}`;
+function textoAviso(items, { porHora = false, idioma = 'es' } = {}) {
+  const t = (s, v) => traducir(idioma, s, v);
+  const linea = (i) => t('{nombre} para {mascota}', { nombre: i.nombre, mascota: i.mascota });
   if (items.length === 1) {
+    const vars = { mascota: items[0].mascota };
     return {
-      title: porHora ? `Es hora de la dosis de ${items[0].mascota}` : `Se acerca una dosis de ${items[0].mascota}`,
+      title: porHora ? t('Es hora de la dosis de {mascota}', vars) : t('Se acerca una dosis de {mascota}', vars),
       body: linea(items[0]),
     };
   }
+  const n = { n: items.length };
   return {
-    title: porHora ? `Es hora de ${items.length} dosis` : `Se acercan ${items.length} dosis`,
-    body: items.slice(0, 3).map(linea).join(' · ') + (items.length > 3 ? ` y ${items.length - 3} más` : ''),
+    title: porHora ? t('Es hora de {n} dosis', n) : t('Se acercan {n} dosis', n),
+    body: items.slice(0, 3).map(linea).join(' · ') + (items.length > 3 ? ` ${t('y {n} más', { n: items.length - 3 })}` : ''),
   };
 }
 
@@ -64,10 +68,22 @@ async function avisarDosis(items, opciones = {}) {
   try {
     const mascotas = [...new Set(items.map((i) => i.mascota_id))];
     const [r] = await pool.query(
-      `SELECT DISTINCT usuario_id FROM acceso_mascotas WHERE mascota_id IN (${mascotas.map(() => '?').join(', ')})`,
+      `SELECT DISTINCT a.usuario_id, u.idioma FROM acceso_mascotas a JOIN usuarios u ON u.id = a.usuario_id
+       WHERE a.mascota_id IN (${mascotas.map(() => '?').join(', ')})`,
       mascotas
     );
-    return await enviarA(r.map((x) => x.usuario_id), { ...textoAviso(items, opciones), tag: opciones.porHora ? 'dosis-hora' : 'dosis' });
+    // Cada uno lo recibe en su idioma (usuarios.idioma; NULL = español).
+    const porIdioma = new Map();
+    for (const x of r) {
+      const idioma = normalizarIdioma(x.idioma) || 'es';
+      if (!porIdioma.has(idioma)) porIdioma.set(idioma, []);
+      porIdioma.get(idioma).push(x.usuario_id);
+    }
+    let enviados = 0;
+    for (const [idioma, ids] of porIdioma) {
+      enviados += await enviarA(ids, { ...textoAviso(items, { ...opciones, idioma }), tag: opciones.porHora ? 'dosis-hora' : 'dosis' });
+    }
+    return enviados;
   } catch (e) {
     console.error(`[push] ${e.message}`);
     return 0;

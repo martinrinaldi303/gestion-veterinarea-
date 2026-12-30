@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS usuarios (
   aviso_dias INT NULL,                     -- días de anticipación; NULL = NOTIF_DIAS_ANTICIPACION
   aviso_ultimo DATE NULL,                  -- último día en que se le mandó el aviso (uno por día)
   recordatorio_alta DATE NULL,             -- cuándo se le recordó cargar su primera mascota (una vez)
+  idioma CHAR(2) NULL,                     -- 'es' / 'en' (services/idiomas.js); NULL = nunca eligió
   creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

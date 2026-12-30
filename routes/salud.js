@@ -29,7 +29,7 @@ router.get('/salud', async (req, res) => {
     await pool.query('SELECT 1');
     res.json({ db: true, ...info });
   } catch (e) {
-    res.status(503).json({ db: false, motivo: explicarError(e), codigo: e.code, ...info });
+    res.status(503).json({ db: false, motivo: req.t(explicarError(e)), codigo: e.code, ...info });
   }
 });
 

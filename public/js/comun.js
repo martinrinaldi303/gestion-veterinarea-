@@ -5,26 +5,15 @@
   'use strict';
 
   const Estado = { usuario: null, salud: null, mascotas: null };
+  // Idioma de la página y t() (services/idiomas.js, cargado antes como /js/idiomas.js).
+  const { idioma, t } = Idiomas;
 
   // ---------------------------------------------------------------- formato
   const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ESCAPES[c]);
 
-  const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
-    'septiembre', 'octubre', 'noviembre', 'diciembre'];
-  const DIAS_SEMANA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
-
-  function fecha(iso) {
-    if (!iso) return '—';
-    const [y, m, d] = String(iso).slice(0, 10).split('-');
-    return `${d}/${m}/${y}`;
-  }
-
-  function fechaLarga(iso) {
-    const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number);
-    const dia = DIAS_SEMANA[new Date(y, m - 1, d).getDay()];
-    return `${dia} ${d} de ${MESES[m - 1]}`;
-  }
+  const fecha = (iso) => Idiomas.fechaCorta(idioma, iso);
+  const fechaLarga = (iso) => Idiomas.fechaLarga(idioma, iso);
 
   function diasHasta(iso) {
     return iso ? Fechas.diasEntre(Fechas.hoyISO(), String(iso).slice(0, 10)) : null;
@@ -32,10 +21,10 @@
 
   function relativo(d) {
     if (d == null) return '';
-    if (d === 0) return 'hoy';
-    if (d === 1) return 'mañana';
-    if (d === -1) return 'ayer';
-    return d > 0 ? `en ${d} días` : `hace ${-d} días`;
+    if (d === 0) return t('hoy');
+    if (d === 1) return t('mañana');
+    if (d === -1) return t('ayer');
+    return d > 0 ? t('en {n} días', { n: d }) : t('hace {n} días', { n: -d });
   }
 
   function edadTexto(nac) {
@@ -43,21 +32,23 @@
     const hoy = Fechas.hoyISO();
     const anios = Fechas.edadAnios(nac, hoy);
     if (anios == null) return null;
-    if (anios >= 1) return anios === 1 ? '1 año' : `${anios} años`;
+    if (anios >= 1) return anios === 1 ? t('1 año') : t('{n} años', { n: anios });
     const [ny, nm, nd] = nac.split('-').map(Number);
     const [hy, hm, hd] = hoy.split('-').map(Number);
     const meses = Math.max((hy - ny) * 12 + (hm - nm) - (hd < nd ? 1 : 0), 0);
-    return meses === 1 ? '1 mes' : `${meses} meses`;
+    return meses === 1 ? t('1 mes') : t('{n} meses', { n: meses });
   }
 
-  const numero = (n) => Number(n).toLocaleString('es-AR', { maximumFractionDigits: 2 });
+  const numero = (n) => Idiomas.numero(idioma, n);
+  // Cantidad con su palabra: plural(3, '{n} registro', '{n} registros') -> '3 registros' (o 'records').
+  const plural = (n, uno, varios) => t(n === 1 ? uno : varios, { n });
   const kg = (n) => (n == null ? '—' : `${numero(n)} kg`);
 
   const TIPOS = {
     antiparasitario: 'Antiparasitario', vacuna: 'Vacuna', tratamiento: 'Tratamiento', otro: 'Otro',
     castracion: 'Castración', cirugia: 'Cirugía', activa: 'Activa', tratada: 'Tratada', cronica: 'Crónica',
   };
-  const tipoLegible = (t) => TIPOS[t] || t;
+  const tipoLegible = (tipo) => (TIPOS[tipo] ? t(TIPOS[tipo]) : tipo);
 
   const ICONO_TIPO = {
     antiparasitario: 'pest_control', vacuna: 'vaccines', tratamiento: 'medication',
@@ -71,7 +62,7 @@
   // ---------------------------------------------------------------- piezas de HTML
   function icono(nombre, clase = '', tam) {
     const estilo = tam ? ` style="font-size:${tam}px"` : '';
-    return `<span class="material-symbols-outlined ${clase}"${estilo} aria-hidden="true">${nombre}</span>`;
+    return `<span translate="no" class="material-symbols-outlined ${clase}"${estilo} aria-hidden="true">${nombre}</span>`;
   }
 
   function insignia(texto, clase = 'neutra', ic) {
@@ -85,20 +76,20 @@
   // por cuánto: "Atrasada 3 h" aunque haya sido ayer a la noche).
   function estadoDosis(proxima, hora) {
     const d = diasHasta(proxima);
-    if (d == null) return { clase: 'neutra', texto: 'Sin próxima fecha', icono: 'remove', dias: null, atrasada: false };
+    if (d == null) return { clase: 'neutra', texto: t('Sin próxima fecha'), icono: 'remove', dias: null, atrasada: false };
     if (hora && (d === 0 || d === -1)) {
       const tarde = minutosDe(Fechas.horaActual()) - (minutosDe(hora) + d * 1440);
-      if (tarde < 0) return { clase: 'aviso', texto: `Hoy ${hora}`, icono: 'schedule', dias: d, atrasada: false };
+      if (tarde < 0) return { clase: 'aviso', texto: t('Hoy {hora}', { hora }), icono: 'schedule', dias: d, atrasada: false };
       if (tarde < 1440) {
-        const texto = tarde < 60 ? `Atrasada ${tarde} min` : `Atrasada ${Math.floor(tarde / 60)} h`;
+        const texto = tarde < 60 ? t('Atrasada {n} min', { n: tarde }) : t('Atrasada {n} h', { n: Math.floor(tarde / 60) });
         return { clase: 'critico', texto, icono: 'error', dias: d, atrasada: true };
       }
     }
-    if (hora && d === 1) return { clase: 'aviso', texto: `Mañana ${hora}`, icono: 'schedule', dias: d, atrasada: false };
-    if (d < 0) return { clase: 'critico', texto: `Atrasada ${-d} ${d === -1 ? 'día' : 'días'}`, icono: 'error', dias: d, atrasada: true };
-    if (d === 0) return { clase: 'aviso', texto: 'Hoy', icono: 'schedule', dias: d, atrasada: false };
-    if (d <= 7) return { clase: 'aviso', texto: d === 1 ? 'Mañana' : `En ${d} días`, icono: 'schedule', dias: d, atrasada: false };
-    return { clase: 'ok', texto: `En ${d} días`, icono: 'event_upcoming', dias: d, atrasada: false };
+    if (hora && d === 1) return { clase: 'aviso', texto: t('Mañana {hora}', { hora }), icono: 'schedule', dias: d, atrasada: false };
+    if (d < 0) return { clase: 'critico', texto: d === -1 ? t('Atrasada 1 día') : t('Atrasada {n} días', { n: -d }), icono: 'error', dias: d, atrasada: true };
+    if (d === 0) return { clase: 'aviso', texto: t('Hoy'), icono: 'schedule', dias: d, atrasada: false };
+    if (d <= 7) return { clase: 'aviso', texto: d === 1 ? t('Mañana') : t('En {n} días', { n: d }), icono: 'schedule', dias: d, atrasada: false };
+    return { clase: 'ok', texto: t('En {n} días', { n: d }), icono: 'event_upcoming', dias: d, atrasada: false };
   }
   const insigniaDosis = (proxima, hora) => {
     const e = estadoDosis(proxima, hora);
@@ -110,12 +101,12 @@
 
   function avatarMascota(m, clases = 'w-12 h-12') {
     if (m.foto_url) {
-      return `<img src="${esc(m.foto_url)}" alt="Foto de ${esc(m.nombre)}" loading="lazy" class="${clases} rounded-xl object-cover shrink-0 bg-surface-container-high">`;
+      return `<img src="${esc(m.foto_url)}" alt="${esc(t('Foto de {nombre}', { nombre: m.nombre }))}" loading="lazy" class="${clases} rounded-xl object-cover shrink-0 bg-surface-container-high">`;
     }
     return `<div class="${clases} rounded-xl shrink-0 grid place-items-center bg-primary/10 text-primary" aria-hidden="true">${icono('pets')}</div>`;
   }
 
-  function cargando(texto = 'Cargando...') {
+  function cargando(texto = t('Cargando...')) {
     return `<div class="flex items-center justify-center gap-2 py-16 text-on-surface-variant text-body-md">${icono('progress_activity', 'girando')}${esc(texto)}</div>`;
   }
 
@@ -138,7 +129,7 @@
   }
 
   async function api(url, { metodo = 'GET', cuerpo, archivo } = {}) {
-    const opciones = { method: metodo, headers: {}, credentials: 'same-origin' };
+    const opciones = { method: metodo, headers: { 'X-Idioma': idioma }, credentials: 'same-origin' };
     if (archivo) {
       const fd = new FormData();
       fd.append('archivo', archivo);
@@ -151,15 +142,15 @@
     try {
       r = await fetch(url, opciones);
     } catch (e) {
-      throw new ErrorApi('No se pudo conectar con el servidor. Verificá que esté corriendo.', 0);
+      throw new ErrorApi(t('No se pudo conectar con el servidor. Verificá que esté corriendo.'), 0);
     }
     if (r.status === 401) {
       location.href = '/';
-      throw new ErrorApi('La sesión venció.', 401);
+      throw new ErrorApi(t('La sesión venció.'), 401);
     }
     const datos = await r.json().catch(() => ({}));
     if (!r.ok) {
-      const msg = datos.detalle ? `${datos.error} ${datos.detalle}` : datos.error || 'Error del servidor.';
+      const msg = datos.detalle ? `${datos.error} ${datos.detalle}` : datos.error || t('Error del servidor.');
       throw new ErrorApi(msg, r.status, datos);
     }
     return datos;
@@ -186,7 +177,7 @@
     document.querySelectorAll('[data-tema]').forEach((b) => {
       const oscuro = esOscuro();
       b.innerHTML = icono(oscuro ? 'light_mode' : 'dark_mode');
-      b.setAttribute('aria-label', oscuro ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
+      b.setAttribute('aria-label', oscuro ? t('Cambiar a modo claro') : t('Cambiar a modo oscuro'));
       b.title = b.getAttribute('aria-label');
     });
   }
@@ -236,7 +227,7 @@
             <h2 id="modal-titulo" class="text-headline-md">${esc(titulo)}</h2>
             ${subtitulo ? `<p class="text-body-md text-on-surface-variant mt-1">${subtitulo}</p>` : ''}
           </div>
-          <button type="button" class="btn btn-fantasma btn-sm btn-icono" data-cerrar aria-label="Cerrar">${icono('close')}</button>
+          <button type="button" class="btn btn-fantasma btn-sm btn-icono" data-cerrar aria-label="${t('Cerrar')}">${icono('close')}</button>
         </div>
         <div class="px-5 pb-5 pt-4" data-cuerpo>${cuerpo}</div>
       </div>`;
@@ -270,13 +261,13 @@
     return { fondo, cuerpo: fondo.querySelector('[data-cuerpo]'), cerrar };
   }
 
-  function confirmar({ titulo, texto, aceptar = 'Confirmar', peligro = false }) {
+  function confirmar({ titulo, texto, aceptar = t('Confirmar'), peligro = false }) {
     return new Promise((resolve) => {
       const m = abrirModal({
         titulo,
         cuerpo: `<p class="text-body-md text-on-surface-variant">${texto}</p>
           <div class="flex justify-end gap-2 mt-6">
-            <button type="button" class="btn btn-secundario" data-no>Cancelar</button>
+            <button type="button" class="btn btn-secundario" data-no>${t('Cancelar')}</button>
             <button type="button" class="btn ${peligro ? 'btn-peligro' : 'btn-primario'}" data-si>${esc(aceptar)}</button>
           </div>`,
         alCerrar: () => resolve(false),
@@ -323,7 +314,7 @@
 
   // extra: HTML que va debajo de los campos (p. ej. el contenedor de editorMedicaciones,
   // que se arma en alMontar). Sus controles no entran en `datos`.
-  function formularioModal({ titulo, subtitulo, campos, valores = {}, enviar = 'Guardar', alEnviar, alMontar, alCerrar, ancho, extra = '' }) {
+  function formularioModal({ titulo, subtitulo, campos, valores = {}, enviar = t('Guardar'), alEnviar, alMontar, alCerrar, ancho, extra = '' }) {
     const m = abrirModal({
       titulo,
       subtitulo,
@@ -334,7 +325,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">${campos.map((c) => htmlCampo(c, valores[c.nombre])).join('')}</div>
         ${extra}
         <div class="flex justify-end gap-2 pt-1">
-          <button type="button" class="btn btn-secundario" data-cancelar>Cancelar</button>
+          <button type="button" class="btn btn-secundario" data-cancelar>${t('Cancelar')}</button>
           <button type="submit" class="btn btn-primario">${esc(enviar)}</button>
         </div>
       </form>`,
@@ -346,7 +337,7 @@
       e.preventDefault();
       const faltan = campos.filter((c) => c.requerido && !String(form.elements[c.nombre].value).trim());
       if (faltan.length) {
-        mostrarErrorForm(form, `Completá: ${faltan.map((c) => c.etiqueta).join(', ')}.`);
+        mostrarErrorForm(form, t('Completá: {campos}.', { campos: faltan.map((c) => c.etiqueta).join(', ') }));
         form.elements[faltan[0].nombre].focus();
         return;
       }
@@ -370,8 +361,8 @@
   // Editor de una lista de medicaciones: el alta guiada y el alta de una enfermedad o una
   // intervención con todo lo que se le indicó. `lista` es el estado y se modifica en el lugar.
   // Al escribir no se repinta (no se pierde el foco); al agregar o quitar se repinta sólo `cont`.
-  const OPC_TIPO_MED = [['antiparasitario', 'Antiparasitario'], ['vacuna', 'Vacuna'], ['tratamiento', 'Tratamiento'], ['otro', 'Otro']];
-  const OPC_UNIDAD_MED = [['horas', 'horas'], ['dias', 'días'], ['semanas', 'semanas'], ['meses', 'meses'], ['anios', 'años']];
+  const OPC_TIPO_MED = [['antiparasitario', t('Antiparasitario')], ['vacuna', t('Vacuna')], ['tratamiento', t('Tratamiento')], ['otro', t('Otro')]];
+  const OPC_UNIDAD_MED = [['horas', t('horas')], ['dias', t('días')], ['semanas', t('semanas')], ['meses', t('meses')], ['anios', t('años')]];
   let editoresMed = 0;
 
   // Próxima dosis calculada con la misma regla que el servidor (services/fechas.js): desde la
@@ -381,19 +372,22 @@
     const p = Fechas.proximaDosis(md.fecha_aplicacion, md.hora_aplicacion, md.frecuencia_valor, md.frecuencia_unidad);
     if (p) {
       const d = Fechas.diasEntre(Fechas.hoyISO(), p.fecha);
-      return `${icono('event', '', 16)}<span>Próxima dosis: <strong class="num">${fechaYHora(p.fecha, p.hora)}</strong> (${relativo(d)}). Te avisamos por correo${p.hora ? ' a esa hora' : ''}.</span>`;
+      const vars = { fecha: `<strong class="num">${fechaYHora(p.fecha, p.hora)}</strong>`, cuando: relativo(d) };
+      return `${icono('event', '', 16)}<span>${p.hora
+        ? t('Próxima dosis: {fecha} ({cuando}). Te avisamos por correo a esa hora.', vars)
+        : t('Próxima dosis: {fecha} ({cuando}). Te avisamos por correo.', vars)}</span>`;
     }
     if (md.frecuencia_valor && Fechas.esPorHoras(md.frecuencia_unidad)) {
-      return `${icono('info', '', 16)}<span>Completá la fecha y la hora de la última aplicación: la próxima dosis se cuenta desde ahí.</span>`;
+      return `${icono('info', '', 16)}<span>${t('Completá la fecha y la hora de la última aplicación: la próxima dosis se cuenta desde ahí.')}</span>`;
     }
-    if (md.frecuencia_valor) return `${icono('info', '', 16)}<span>Completá la fecha de la última aplicación para calcular la próxima dosis.</span>`;
-    return `${icono('info', '', 16)}<span>Sin frecuencia: no se programa la próxima dosis.</span>`;
+    if (md.frecuencia_valor) return `${icono('info', '', 16)}<span>${t('Completá la fecha de la última aplicación para calcular la próxima dosis.')}</span>`;
+    return `${icono('info', '', 16)}<span>${t('Sin frecuencia: no se programa la próxima dosis.')}</span>`;
   }
 
   // opciones: nueva (valores iniciales de cada una), agregar (texto del botón; null = sin botón),
   // vacio (texto sin ninguna), placeholder (del nombre), anidado (dentro de otro panel).
   function editorMedicaciones(cont, lista, opciones = {}) {
-    const { nueva = {}, agregar = 'Agregar medicación', vacio = '', placeholder = 'Ej.: Bravecto, Nobivac', anidado = false } = opciones;
+    const { nueva = {}, agregar = t('Agregar medicación'), vacio = '', placeholder = t('Ej.: Bravecto, Nobivac'), anidado = false } = opciones;
     const uid = `med${++editoresMed}`;
 
     function item(md, i) {
@@ -401,29 +395,29 @@
         htmlCampo({ ...c, nombre: `${uid}-${c.nombre}-${i}`, attrs: `data-i="${i}" data-campo="${c.nombre}" ${c.attrs || ''}` }, v);
       return `<div class="${anidado ? 'rounded-lg border border-borde bg-surface-container-lowest' : 'panel-suave'} p-3 sm:p-4 flex flex-col gap-3">
         <div class="flex items-center justify-between gap-2">
-          <span class="etiqueta">Medicación ${i + 1}</span>
-          <button type="button" class="btn btn-fantasma btn-sm btn-icono" data-quitar-md="${i}" aria-label="Quitar medicación ${i + 1}">${icono('delete')}</button>
+          <span class="etiqueta">${t('Medicación {n}', { n: i + 1 })}</span>
+          <button type="button" class="btn btn-fantasma btn-sm btn-icono" data-quitar-md="${i}" aria-label="${t('Quitar medicación {n}', { n: i + 1 })}">${icono('delete')}</button>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          ${campo({ nombre: 'tipo', etiqueta: 'Tipo', tipo: 'select', opciones: OPC_TIPO_MED }, md.tipo)}
-          ${campo({ nombre: 'nombre', etiqueta: 'Nombre', requerido: true, placeholder, attrs: 'maxlength="160"' }, md.nombre)}
-          ${campo({ nombre: 'dosis', etiqueta: 'Dosis', placeholder: 'Ej.: 1 comprimido, 5 gotas', attrs: 'maxlength="120"' }, md.dosis)}
+          ${campo({ nombre: 'tipo', etiqueta: t('Tipo'), tipo: 'select', opciones: OPC_TIPO_MED }, md.tipo)}
+          ${campo({ nombre: 'nombre', etiqueta: t('Nombre'), requerido: true, placeholder, attrs: 'maxlength="160"' }, md.nombre)}
+          ${campo({ nombre: 'dosis', etiqueta: t('Dosis'), placeholder: t('Ej.: 1 comprimido, 5 gotas'), attrs: 'maxlength="120"' }, md.dosis)}
           <div class="campo">
-            <label for="${uid}-frec-${i}">Cada cuánto</label>
+            <label for="${uid}-frec-${i}">${t('Cada cuánto')}</label>
             <div class="flex gap-2">
-              <input id="${uid}-frec-${i}" type="number" min="1" max="999" step="1" inputmode="numeric" class="entrada w-24" value="${esc(md.frecuencia_valor)}" data-i="${i}" data-campo="frecuencia_valor" aria-label="Cantidad">
-              <select class="entrada flex-1" data-i="${i}" data-campo="frecuencia_unidad" aria-label="Unidad">${OPC_UNIDAD_MED.map(([v, t]) => `<option value="${v}" ${v === md.frecuencia_unidad ? 'selected' : ''}>${t}</option>`).join('')}</select>
+              <input id="${uid}-frec-${i}" type="number" min="1" max="999" step="1" inputmode="numeric" class="entrada w-24" value="${esc(md.frecuencia_valor)}" data-i="${i}" data-campo="frecuencia_valor" aria-label="${t('Cantidad')}">
+              <select class="entrada flex-1" data-i="${i}" data-campo="frecuencia_unidad" aria-label="${t('Unidad')}">${OPC_UNIDAD_MED.map(([v, txt]) => `<option value="${v}" ${v === md.frecuencia_unidad ? 'selected' : ''}>${txt}</option>`).join('')}</select>
             </div>
           </div>
           <div class="campo">
             <div class="flex items-center justify-between gap-2">
-              <label for="${uid}-ult-${i}" class="rotulo">Última aplicación <span class="text-error">*</span></label>
-              <button type="button" class="btn btn-fantasma btn-sm -my-1" data-ahora-md="${i}" title="Poner la fecha y la hora de ahora">${icono('schedule', '', 16)}Ahora</button>
+              <label for="${uid}-ult-${i}" class="rotulo">${t('Última aplicación')} <span class="text-error">*</span></label>
+              <button type="button" class="btn btn-fantasma btn-sm -my-1" data-ahora-md="${i}" title="${t('Poner la fecha y la hora de ahora')}">${icono('schedule', '', 16)}${t('Ahora')}</button>
             </div>
             <div class="flex gap-2">
               <input id="${uid}-ult-${i}" type="date" class="entrada flex-1 min-w-0" value="${esc(md.fecha_aplicacion)}" max="${Fechas.hoyISO()}" required data-i="${i}" data-campo="fecha_aplicacion">
               <div class="w-[8.75rem] shrink-0" data-hora-de="${i}" ${Fechas.esPorHoras(md.frecuencia_unidad) ? '' : 'hidden'}>
-                <input type="time" class="entrada" value="${esc(md.hora_aplicacion)}" data-i="${i}" data-campo="hora_aplicacion" aria-label="Hora de la última aplicación">
+                <input type="time" class="entrada" value="${esc(md.hora_aplicacion)}" data-i="${i}" data-campo="hora_aplicacion" aria-label="${t('Hora de la última aplicación')}">
               </div>
             </div>
           </div>
@@ -493,17 +487,18 @@
 
   // Mensaje del primer problema de la lista (o null). prefijo: "Medicación" o
   // "Enfermedad 1, medicación", para que salga "Enfermedad 1, medicación 2: falta el nombre."
-  function validarMedicaciones(lista, prefijo = 'Medicación') {
+  // prefijo ya traducido: t('Medicación') o t('Enfermedad {n}, medicación', { n }).
+  function validarMedicaciones(lista, prefijo = t('Medicación')) {
     for (let i = 0; i < lista.length; i++) {
       const md = lista[i];
       const p = `${prefijo} ${i + 1}`;
-      if (!String(md.nombre || '').trim()) return `${p}: falta el nombre.`;
-      if (!md.fecha_aplicacion) return `${p}: falta la última aplicación.`;
+      if (!String(md.nombre || '').trim()) return t('{p}: falta el nombre.', { p });
+      if (!md.fecha_aplicacion) return t('{p}: falta la última aplicación.', { p });
       if (md.frecuencia_valor && Fechas.esPorHoras(md.frecuencia_unidad) && !md.hora_aplicacion) {
-        return `${p}: falta la hora de la última aplicación (la próxima dosis se cuenta desde ahí).`;
+        return t('{p}: falta la hora de la última aplicación (la próxima dosis se cuenta desde ahí).', { p });
       }
       if (md.frecuencia_valor && !(Number(md.frecuencia_valor) >= 1 && Number.isInteger(Number(md.frecuencia_valor)))) {
-        return `${p}: "cada cuánto" tiene que ser un número entero.`;
+        return t('{p}: "cada cuánto" tiene que ser un número entero.', { p });
       }
     }
     return null;
@@ -533,7 +528,9 @@
   }
 
   // opciones: [{ texto, icono, accion, peligro }] o '-' para un separador
-  function abrirMenu(boton, opciones) {
+  // traducible: false marca el menú para que el traductor de Chrome no lo toque (el de idiomas: si no,
+  // "English" se traduce a "Español" y las dos opciones dicen lo mismo).
+  function abrirMenu(boton, opciones, { traducible = true } = {}) {
     const yaAbierto = boton.getAttribute('aria-expanded') === 'true';
     cerrarMenus();
     if (yaAbierto) return;
@@ -541,6 +538,7 @@
     menu.className = 'menu-flotante';
     menu.dataset.menu = '';
     menu.setAttribute('role', 'menu');
+    if (!traducible) menu.setAttribute('translate', 'no');
     menu.innerHTML = opciones
       .map((o, i) =>
         o === '-'
@@ -581,13 +579,13 @@
 
   // ---------------------------------------------------------------- carcasa
   const NAV = [
-    { id: 'dashboard', texto: 'Dashboard', icono: 'dashboard', href: '/app.html#dashboard' },
-    { id: 'mascotas', texto: 'Mascotas', icono: 'pets', href: '/app.html#mascotas' },
-    { id: 'historial', texto: 'Historial sanitario', icono: 'vital_signs', href: null },
-    { id: 'medicacion', texto: 'Medicación y vacunas', icono: 'vaccines', href: '/app.html#medicacion' },
-    { id: 'asistente', texto: 'Asistente', icono: 'forum', href: '/app.html#asistente' },
+    { id: 'dashboard', texto: t('Dashboard'), icono: 'dashboard', href: '/app.html#dashboard' },
+    { id: 'mascotas', texto: t('Mascotas'), icono: 'pets', href: '/app.html#mascotas' },
+    { id: 'historial', texto: t('Historial sanitario'), icono: 'vital_signs', href: null },
+    { id: 'medicacion', texto: t('Medicación y vacunas'), icono: 'vaccines', href: '/app.html#medicacion' },
+    { id: 'asistente', texto: t('Asistente'), icono: 'forum', href: '/app.html#asistente' },
     // Se muestra sólo si la cuenta es admin (pintarUsuario). El servidor igual lo valida.
-    { id: 'admin', texto: 'Administración', icono: 'admin_panel_settings', href: '/app.html#admin', soloAdmin: true },
+    { id: 'admin', texto: t('Administración'), icono: 'admin_panel_settings', href: '/app.html#admin', soloAdmin: true },
   ];
 
   function recordarMascota(id) {
@@ -616,25 +614,25 @@
     const lateral = document.getElementById('carcasa-lateral');
     lateral.innerHTML = `
       <div data-velo class="fixed inset-0 z-40 bg-black/40 lg:hidden no-imprimir" hidden></div>
-      <aside data-panel class="fixed inset-y-0 left-0 z-50 w-64 -translate-x-full lg:translate-x-0 transition-transform duration-200 bg-surface-container-lowest border-r border-borde flex flex-col justify-between no-imprimir" aria-label="Navegación">
+      <aside data-panel class="fixed inset-y-0 left-0 z-50 w-64 -translate-x-full lg:translate-x-0 transition-transform duration-200 bg-surface-container-lowest border-r border-borde flex flex-col justify-between no-imprimir" aria-label="${t('Navegación')}">
         <div class="flex flex-col min-h-0">
           <a href="/app.html#dashboard" class="h-16 px-4 flex items-center gap-2.5 border-b border-borde no-underline shrink-0">
             <span class="w-8 h-8 rounded-lg bg-primary text-on-primary grid place-items-center">${icono('pets', '', 18)}</span>
             <span class="flex flex-col leading-none">
               <span class="text-headline-md">Mi Fauna</span>
-              <span class="etiqueta mt-1">Salud de tus mascotas</span>
+              <span class="etiqueta mt-1">${t('Salud de tus mascotas')}</span>
             </span>
           </a>
           <nav class="p-3 flex flex-col gap-1 overflow-y-auto">
-            <p class="etiqueta px-3 pt-1 pb-2">Mis mascotas</p>
+            <p class="etiqueta px-3 pt-1 pb-2">${t('Mis mascotas')}</p>
             ${NAV.map((n) => `<a class="nav-item foco" data-nav="${n.id}" href="${n.href || hrefHistorial()}" ${n.soloAdmin ? 'hidden' : ''}>${icono(n.icono)}<span>${n.texto}</span></a>`).join('')}
             <div class="mt-2 pt-2 border-t border-borde hidden md:block">
-              <button type="button" class="nav-item foco w-full" data-abrir-celular>${icono('smartphone')}<span>Abrir en el celular</span></button>
+              <button type="button" class="nav-item foco w-full" data-abrir-celular>${icono('smartphone')}<span>${t('Abrir en el celular')}</span></button>
             </div>
             <div class="mt-2 pt-2 border-t border-borde" data-bloque-instalar hidden>
-              <button type="button" class="nav-item foco w-full" data-instalar-app>${icono('install_mobile')}<span>Instalar la app</span></button>
+              <button type="button" class="nav-item foco w-full" data-instalar-app>${icono('install_mobile')}<span>${t('Instalar la app')}</span></button>
             </div>
-            <a class="nav-item foco" href="/ayuda.html">${icono('help')}<span>Cómo se usa</span></a>
+            <a class="nav-item foco" href="/ayuda.html">${icono('help')}<span>${t('Cómo se usa')}</span></a>
           </nav>
         </div>
         <div class="m-3 p-3 rounded-xl bg-surface-container-low flex flex-col gap-2" data-estado-mail></div>
@@ -643,18 +641,19 @@
     const superior = document.getElementById('carcasa-superior');
     superior.innerHTML = `
       <div class="h-16 px-4 sm:px-6 lg:px-8 flex items-center gap-3 bg-surface-container-lowest/90 backdrop-blur border-b border-borde no-imprimir">
-        <button type="button" class="btn btn-fantasma btn-icono lg:hidden" data-abrir-nav aria-label="Abrir menú">${icono('menu')}</button>
+        <button type="button" class="btn btn-fantasma btn-icono lg:hidden" data-abrir-nav aria-label="${t('Abrir menú')}">${icono('menu')}</button>
         <div class="relative flex-1 min-w-0 max-w-md" data-buscador>
-          <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline pointer-events-none" aria-hidden="true">search</span>
-          <input type="search" class="entrada bg-surface-container-low" style="padding-left:2.5rem" placeholder="Buscar mascota..." aria-label="Buscar mascota" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="resultados-busqueda">
+          <span translate="no" class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline pointer-events-none" aria-hidden="true">search</span>
+          <input type="search" class="entrada bg-surface-container-low" style="padding-left:2.5rem" placeholder="${t('Buscar mascota...')}" aria-label="${t('Buscar mascota')}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="resultados-busqueda">
           <div id="resultados-busqueda" class="menu-flotante left-0 right-0 top-full mt-1.5" role="listbox" hidden></div>
         </div>
         <div class="flex items-center gap-1 sm:gap-2 ml-auto">
-          <button type="button" class="btn btn-secundario hidden md:inline-flex" data-notificar title="Revisar ahora qué dosis vencen y mandar los avisos">${icono('outgoing_mail')}<span>Notificar</span></button>
+          <button type="button" class="btn btn-secundario hidden md:inline-flex" data-notificar title="${t('Revisar ahora qué dosis vencen y mandar los avisos')}">${icono('outgoing_mail')}<span>${t('Notificar')}</span></button>
+          ${botonIdioma()}
           <button type="button" class="btn btn-fantasma btn-icono" data-tema></button>
           <div class="h-6 w-px bg-borde mx-1 hidden sm:block"></div>
           <div class="flex items-center gap-2 min-w-0" data-usuario></div>
-          <button type="button" class="btn btn-fantasma btn-icono" data-salir aria-label="Cerrar sesión" title="Cerrar sesión">${icono('logout')}</button>
+          <button type="button" class="btn btn-fantasma btn-icono" data-salir aria-label="${t('Cerrar sesión')}" title="${t('Cerrar sesión')}">${icono('logout')}</button>
         </div>
       </div>`;
 
@@ -680,6 +679,7 @@
     });
     superior.querySelector('[data-notificar]').addEventListener('click', notificarAhora);
     activarBotonesTema(superior);
+    activarBotonesIdioma(superior);
     activarBuscador(superior.querySelector('[data-buscador]'));
     marcarNav(activo);
   }
@@ -710,9 +710,60 @@
     document.addEventListener('visibilitychange', latir);
   }
 
+  // ---------------------------------------------------------------- idioma
+  // Botón de idioma (barra superior de la app, login, link compartido y manual): abre un menú
+  // con los idiomas; al elegir uno se guarda y la página se recarga en ese idioma.
+  function botonIdioma(clases = 'btn btn-fantasma btn-sm') {
+    return `<button type="button" class="${clases}" data-idioma translate="no" aria-label="${t('Idioma')}" title="${t('Idioma')}" aria-haspopup="menu" aria-expanded="false">${icono('translate', '', 20)}<span class="text-label-md">${idioma.toUpperCase()}</span></button>`;
+  }
+
+  // Un <button data-idioma> vacío del HTML (login, ayuda) se completa acá con el ícono y el idioma.
+  function activarBotonesIdioma(raiz = document) {
+    raiz.querySelectorAll('[data-idioma]').forEach((b) => {
+      if (!b.innerHTML.trim()) {
+        b.innerHTML = `${icono('translate', '', 20)}<span class="text-label-md">${idioma.toUpperCase()}</span>`;
+        b.setAttribute('aria-label', t('Idioma'));
+        b.title = t('Idioma');
+        b.setAttribute('aria-haspopup', 'menu');
+        b.setAttribute('aria-expanded', 'false');
+      }
+      b.setAttribute('translate', 'no');
+      b.addEventListener('click', () =>
+        abrirMenu(
+          b,
+          Idiomas.IDIOMAS.map((i) => ({
+            texto: Idiomas.NOMBRES[i],
+            icono: i === idioma ? 'check' : 'language',
+            accion: () => (i === idioma ? null : Idiomas.cambiar(i)),
+          })),
+          { traducible: false }
+        )
+      );
+    });
+  }
+
+  // La cuenta guarda el idioma (para los correos y las notificaciones). En un dispositivo donde
+  // nunca se eligió, se usa el de la cuenta; donde sí se eligió, la cuenta pasa a ese. El idioma
+  // que se detectó solo (el del navegador) nunca se guarda en la cuenta: sólo una elección.
+  function sincronizarIdioma(u) {
+    if (!u) return;
+    if (!Idiomas.elegido) {
+      if (u.idioma && u.idioma !== idioma) {
+        try {
+          localStorage.setItem('idioma', u.idioma);
+          location.reload();
+        } catch (e) { /* sin almacenamiento: queda el del navegador */ }
+      }
+      return;
+    }
+    if (u.idioma !== idioma) {
+      api('/api/idioma', { metodo: 'PUT', cuerpo: { idioma } }).catch(() => {});
+    }
+  }
+
   // ---------------------------------------------------------------- avisos por correo
-  const anticipacion = (dias) => (dias === 0 ? 'el mismo día' : dias === 1 ? '1 día antes' : `${dias} días antes`);
-  const TEXTO_DIAS = { 0: 'El mismo día', 1: '1 día antes', 2: '2 días antes', 3: '3 días antes', 7: 'Una semana antes' };
+  const anticipacion = (dias) => (dias === 0 ? t('el mismo día') : dias === 1 ? t('1 día antes') : t('{n} días antes', { n: dias }));
+  const TEXTO_DIAS = { 0: t('El mismo día'), 1: t('1 día antes'), 2: t('{n} días antes', { n: 2 }), 3: t('{n} días antes', { n: 3 }), 7: t('Una semana antes') };
 
   // Recuadro "Recordatorios" de la barra lateral: muestra la configuración de ESTE usuario.
   // Lo que falta del servidor (la cuenta de envío) se le explica distinto al admin que al resto.
@@ -721,33 +772,37 @@
     if (!cont) return;
     const a = Estado.avisos;
     if (!a) {
-      cont.innerHTML = `<span class="flex items-center gap-1.5 text-label-md">${icono('mark_email_read', 'text-primary', 18)}Recordatorios</span>`;
+      cont.innerHTML = `<span class="flex items-center gap-1.5 text-label-md">${icono('mark_email_read', 'text-primary', 18)}${t('Recordatorios')}</span>`;
       return;
     }
     const admin = Estado.usuario && Estado.usuario.rol === 'admin';
-    let estado = insignia('Activos', 'ok');
-    if (!a.activo) estado = insignia('Apagados', 'neutra');
-    else if (!a.envioActivo) estado = insignia('Sin enviar', 'aviso');
+    let estado = insignia(t('Activos'), 'ok');
+    if (!a.activo) estado = insignia(t('Apagados'), 'neutra');
+    else if (!a.envioActivo) estado = insignia(t('Sin enviar'), 'aviso');
     let pendiente = '';
     if (a.activo && !a.envioActivo) {
       pendiente = admin
-        ? '<p class="text-body-sm text-aviso">Falta la cuenta de envío del servidor (MAIL_USER y MAIL_PASS en el .env). Las dosis quedan pendientes hasta configurarla.</p>'
-        : '<p class="text-body-sm text-on-surface-variant">El servidor todavía no envía correos. Tu configuración queda guardada.</p>';
+        ? `<p class="text-body-sm text-aviso">${t('Falta la cuenta de envío del servidor (MAIL_USER y MAIL_PASS en el .env). Las dosis quedan pendientes hasta configurarla.')}</p>`
+        : `<p class="text-body-sm text-on-surface-variant">${t('El servidor todavía no envía correos. Tu configuración queda guardada.')}</p>`;
     }
     cont.innerHTML = `
       <div class="flex items-center justify-between gap-2">
-        <span class="flex items-center gap-1.5 text-label-md">${icono('mark_email_read', 'text-primary', 18)}Recordatorios</span>
+        <span class="flex items-center gap-1.5 text-label-md">${icono('mark_email_read', 'text-primary', 18)}${t('Recordatorios')}</span>
         ${estado}
       </div>
       <p class="text-body-sm text-on-surface-variant">${
         a.activo
-          ? `Te avisamos a <span class="text-on-surface font-medium break-all">${esc(a.destino)}</span> a las ${esc(a.hora)} hs, ${anticipacion(a.dias)}.`
-          : 'No recibís avisos por correo.'
+          ? t('Te avisamos a {correo} a las {hora} hs, {cuando}.', {
+            correo: `<span class="text-on-surface font-medium break-all">${esc(a.destino)}</span>`,
+            hora: esc(a.hora),
+            cuando: anticipacion(a.dias),
+          })
+          : t('No recibís avisos por correo.')
       }</p>
       ${pendiente}
-      <button type="button" class="btn btn-secundario btn-sm" data-config-avisos>${icono('tune')}Configurar avisos</button>
-      ${pushDisponible() ? `<button type="button" class="btn btn-secundario btn-sm" data-avisos-push>${icono('notifications_active')}Avisos en este dispositivo</button>` : ''}
-      <button type="button" class="btn btn-secundario btn-sm md:hidden" data-notificar-lateral>${icono('outgoing_mail')}Revisar avisos ahora</button>`;
+      <button type="button" class="btn btn-secundario btn-sm" data-config-avisos>${icono('tune')}${t('Configurar avisos')}</button>
+      ${pushDisponible() ? `<button type="button" class="btn btn-secundario btn-sm" data-avisos-push>${icono('notifications_active')}${t('Avisos en este dispositivo')}</button>` : ''}
+      <button type="button" class="btn btn-secundario btn-sm md:hidden" data-notificar-lateral>${icono('outgoing_mail')}${t('Revisar avisos ahora')}</button>`;
     cont.querySelector('[data-config-avisos]').addEventListener('click', abrirConfigAvisos);
     const botonPush = cont.querySelector('[data-avisos-push]');
     if (botonPush) botonPush.addEventListener('click', abrirAvisosPush);
@@ -778,24 +833,24 @@
       dias: Number(form.elements.dias.value),
     });
     formularioModal({
-      titulo: 'Configurar avisos',
-      subtitulo: 'Te mandamos un correo antes de cada dosis, a la dirección y hora que elijas.',
+      titulo: t('Configurar avisos'),
+      subtitulo: t('Te mandamos un correo antes de cada dosis, a la dirección y hora que elijas.'),
       campos: [
-        { nombre: 'activo', etiqueta: 'Avisos por correo', tipo: 'select', ancho: 'completo', opciones: [['1', 'Sí, mandame avisos'], ['0', 'No, no quiero avisos']] },
+        { nombre: 'activo', etiqueta: t('Avisos por correo'), tipo: 'select', ancho: 'completo', opciones: [['1', t('Sí, mandame avisos')], ['0', t('No, no quiero avisos')]] },
         {
           nombre: 'email',
-          etiqueta: 'Correo donde recibirlos',
+          etiqueta: t('Correo donde recibirlos'),
           tipo: 'email',
           ancho: 'completo',
           placeholder: a.emailCuenta,
           attrs: 'autocomplete="email" maxlength="255"',
-          ayuda: `Si lo dejás vacío, llegan a ${esc(a.emailCuenta)}.`,
+          ayuda: t('Si lo dejás vacío, llegan a {correo}.', { correo: esc(a.emailCuenta) }),
         },
-        { nombre: 'hora', etiqueta: 'Hora del aviso', tipo: 'time', requerido: true, attrs: 'step="300"', ayuda: 'Hora de Argentina. La medicación cada tantas horas avisa aparte, a la hora de cada dosis.' },
-        { nombre: 'dias', etiqueta: 'Anticipación', tipo: 'select', opciones: a.opcionesDias.map((d) => [String(d), TEXTO_DIAS[d] || `${d} días antes`]) },
+        { nombre: 'hora', etiqueta: t('Hora del aviso'), tipo: 'time', requerido: true, attrs: 'step="300"', ayuda: t('Hora de Argentina. La medicación cada tantas horas avisa aparte, a la hora de cada dosis.') },
+        { nombre: 'dias', etiqueta: t('Anticipación'), tipo: 'select', opciones: a.opcionesDias.map((d) => [String(d), TEXTO_DIAS[d] || t('{n} días antes', { n: d })]) },
       ],
       valores: { activo: a.activo ? '1' : '0', email: a.email, hora: a.hora, dias: String(a.dias) },
-      enviar: 'Guardar',
+      enviar: t('Guardar'),
       alMontar(form) {
         // Con los avisos apagados, el resto de los campos no aplica.
         const sincronizar = () => {
@@ -809,20 +864,20 @@
         fila.classList.add('flex-wrap'); // en celular los tres botones no entran en una fila
         fila.insertAdjacentHTML(
           'afterbegin',
-          `<button type="button" class="btn btn-fantasma mr-auto" data-prueba>${icono('send')}Mandarme una prueba</button>`
+          `<button type="button" class="btn btn-fantasma mr-auto" data-prueba>${icono('send')}${t('Mandarme una prueba')}</button>`
         );
         form.querySelector('[data-prueba]').addEventListener('click', async (e) => {
           const boton = e.currentTarget;
-          if (form.elements.activo.value === '0') return avisar('Activá los avisos para mandarte una prueba.', 'info');
-          if (!form.elements.hora.value) return avisar('Elegí la hora del aviso.', 'info');
+          if (form.elements.activo.value === '0') return avisar(t('Activá los avisos para mandarte una prueba.'), 'info');
+          if (!form.elements.hora.value) return avisar(t('Elegí la hora del aviso.'), 'info');
           boton.disabled = true;
           try {
             await api('/api/avisos', { metodo: 'PUT', cuerpo: leer(form) });
             const r = await api('/api/avisos/prueba', { metodo: 'POST' });
             avisar(
               r.simulado
-                ? 'Guardado. El servidor todavía no envía correos, así que la prueba no salió.'
-                : `Te mandamos un correo de prueba a ${r.destino}.`,
+                ? t('Guardado. El servidor todavía no envía correos, así que la prueba no salió.')
+                : t('Te mandamos un correo de prueba a {correo}.', { correo: r.destino }),
               r.simulado ? 'info' : 'ok'
             );
             await cargarAvisos();
@@ -836,7 +891,7 @@
       alEnviar: async (_, form) => {
         await api('/api/avisos', { metodo: 'PUT', cuerpo: leer(form) });
         await cargarAvisos();
-        avisar('Avisos guardados.');
+        avisar(t('Avisos guardados.'));
       },
     });
   }
@@ -844,10 +899,10 @@
   async function notificarAhora() {
     try {
       const r = await api('/api/notificaciones/probar', { metodo: 'POST' });
-      if (r.apagados) avisar('Tenés los avisos por correo apagados. Activalos en "Configurar avisos".', 'info');
-      else if (!r.avisos) avisar('No hay dosis por vencer para avisar ahora.', 'info');
-      else if (r.simulado) avisar(`Tenés ${r.avisos} dosis por vencer, pero el servidor todavía no envía correos.`, 'info');
-      else avisar(`Te mandamos ${r.avisos} aviso(s) a ${r.destino}.`);
+      if (r.apagados) avisar(t('Tenés los avisos por correo apagados. Activalos en "Configurar avisos".'), 'info');
+      else if (!r.avisos) avisar(t('No hay dosis por vencer para avisar ahora.'), 'info');
+      else if (r.simulado) avisar(t('Tenés {n} dosis por vencer, pero el servidor todavía no envía correos.', { n: r.avisos }), 'info');
+      else avisar(t('Te mandamos {n} aviso(s) a {correo}.', { n: r.avisos, correo: r.destino }));
     } catch (e) {
       avisar(e.message, 'error');
     }
@@ -856,9 +911,9 @@
   // "Abrir en el celular": direcciones de esta PC en la red, con su código QR.
   async function abrirEnCelular() {
     const m = abrirModal({
-      titulo: 'Abrir en el celular',
-      subtitulo: 'Escaneá el código con la cámara del celular, o escribí la dirección en su navegador.',
-      cuerpo: cargando('Buscando las direcciones de esta PC...'),
+      titulo: t('Abrir en el celular'),
+      subtitulo: t('Escaneá el código con la cámara del celular, o escribí la dirección en su navegador.'),
+      cuerpo: cargando(t('Buscando las direcciones de esta PC...')),
     });
     let dirs;
     try {
@@ -870,8 +925,8 @@
     if (!dirs.length) {
       m.cuerpo.innerHTML = estadoVacio({
         icono: 'wifi_off',
-        titulo: 'Esta PC no está conectada a ninguna red',
-        texto: 'Conectala al WiFi o al router y volvé a intentar.',
+        titulo: t('Esta PC no está conectada a ninguna red'),
+        texto: t('Conectala al WiFi o al router y volvé a intentar.'),
       });
       return;
     }
@@ -882,23 +937,23 @@
       m.cuerpo.innerHTML = `
         ${
           dirs.length > 1
-            ? `<div class="flex flex-wrap gap-2 mb-4" role="tablist" aria-label="Red">${dirs
+            ? `<div class="flex flex-wrap gap-2 mb-4" role="tablist" aria-label="${t('Red')}">${dirs
                 .map((x, i) => `<button type="button" role="tab" class="pestana" aria-selected="${i === elegida}" data-dir="${i}">${esc(x.nombre)}</button>`)
                 .join('')}</div>`
             : ''
         }
         <div class="flex flex-col sm:flex-row items-center gap-5">
-          <div class="w-44 h-44 shrink-0 rounded-xl bg-white p-2 border border-borde [&>svg]:w-full [&>svg]:h-full" role="img" aria-label="Código QR de ${esc(d.url)}">${d.qr}</div>
+          <div class="w-44 h-44 shrink-0 rounded-xl bg-white p-2 border border-borde [&>svg]:w-full [&>svg]:h-full" role="img" aria-label="${esc(t('Código QR de {url}', { url: d.url }))}">${d.qr}</div>
           <div class="flex flex-col gap-3 min-w-0 w-full">
-            <div><p class="etiqueta">Dirección</p><p class="text-headline-md break-all mt-1">${esc(d.url)}</p></div>
-            <button type="button" class="btn btn-secundario btn-sm w-fit" data-copiar>${icono('content_copy')}Copiar dirección</button>
+            <div><p class="etiqueta">${t('Dirección')}</p><p class="text-headline-md break-all mt-1">${esc(d.url)}</p></div>
+            <button type="button" class="btn btn-secundario btn-sm w-fit" data-copiar>${icono('content_copy')}${t('Copiar dirección')}</button>
           </div>
         </div>
         <ul class="mt-5 flex flex-col gap-2 text-body-sm text-on-surface-variant">
-          ${consejo('wifi', 'El celular tiene que estar conectado a la misma red que esta PC.')}
-          ${dirs.length > 1 ? consejo('lan', 'Si una dirección no abre, probá con la otra: las de programas como VirtualBox o WSL no sirven.') : ''}
-          ${consejo('shield', 'Si no carga, el Firewall de Windows tiene que permitir a Node.js en redes privadas.')}
-          ${consejo('group', 'Cualquiera conectado a tu misma red puede abrir la app y entrar como demo.')}
+          ${consejo('wifi', t('El celular tiene que estar conectado a la misma red que esta PC.'))}
+          ${dirs.length > 1 ? consejo('lan', t('Si una dirección no abre, probá con la otra: las de programas como VirtualBox o WSL no sirven.')) : ''}
+          ${consejo('shield', t('Si no carga, el Firewall de Windows tiene que permitir a Node.js en redes privadas.'))}
+          ${consejo('group', t('Cualquiera conectado a tu misma red puede abrir la app y entrar como demo.'))}
         </ul>`;
       m.cuerpo.querySelectorAll('[data-dir]').forEach((b) =>
         b.addEventListener('click', () => {
@@ -909,9 +964,9 @@
       m.cuerpo.querySelector('[data-copiar]').addEventListener('click', async () => {
         try {
           await navigator.clipboard.writeText(d.url);
-          avisar('Dirección copiada.');
+          avisar(t('Dirección copiada.'));
         } catch (e) {
-          avisar(`No se pudo copiar. La dirección es ${d.url}`, 'info');
+          avisar(t('No se pudo copiar. La dirección es {url}', { url: d.url }), 'info');
         }
       });
     };
@@ -952,10 +1007,10 @@
               (m) => `<a role="option" href="/historial.html?id=${m.id}" class="menu-opcion no-underline">
                 ${avatarMascota(m, 'w-8 h-8')}
                 <span class="min-w-0"><span class="block truncate">${esc(m.nombre)}</span>
-                <span class="block text-body-sm text-on-surface-variant">${esc(m.tipo_animal)}${!m.activo || m.fecha_deceso ? ' · de baja' : ''}</span></span></a>`
+                <span class="block text-body-sm text-on-surface-variant">${esc(t(m.tipo_animal))}${!m.activo || m.fecha_deceso ? ` · ${t('de baja')}` : ''}</span></span></a>`
             )
             .join('')
-        : `<p class="px-3 py-2 text-body-md text-on-surface-variant">Sin resultados para "${esc(input.value)}".</p>`;
+        : `<p class="px-3 py-2 text-body-md text-on-surface-variant">${t('Sin resultados para "{q}".', { q: esc(input.value) })}</p>`;
       lista.hidden = false;
       input.setAttribute('aria-expanded', 'true');
       elegido = -1;
@@ -985,9 +1040,9 @@
   function mostrarSinBase(salud) {
     document.getElementById('contenido').innerHTML = `<div class="tarjeta mt-6">${estadoVacio({
       icono: 'cloud_off',
-      titulo: 'No hay conexión con la base de datos',
-      texto: esc(salud.motivo || 'El servidor no puede conectarse a MySQL.'),
-      accion: `<button type="button" class="btn btn-primario" onclick="location.reload()">${icono('refresh')}Reintentar</button>`,
+      titulo: t('No hay conexión con la base de datos'),
+      texto: esc(salud.motivo || t('El servidor no puede conectarse a MySQL.')),
+      accion: `<button type="button" class="btn btn-primario" onclick="location.reload()">${icono('refresh')}${t('Reintentar')}</button>`,
     })}</div>`;
   }
 
@@ -1009,7 +1064,7 @@
   window.addEventListener('appinstalled', () => {
     pedidoInstalar = null;
     mostrarInstalar();
-    avisar('Listo: Mi Fauna quedó instalada.');
+    avisar(t('Listo: Mi Fauna quedó instalada.'));
   });
 
   function mostrarInstalar() {
@@ -1027,13 +1082,13 @@
     }
     // iPhone/iPad: Safari no tiene botón de instalar; se hace desde Compartir.
     abrirModal({
-      titulo: 'Instalar Mi Fauna en el iPhone',
+      titulo: t('Instalar Mi Fauna en el iPhone'),
       cuerpo: `<ol class="list-decimal pl-5 flex flex-col gap-2 text-body-md">
-        <li>Abrí Mi Fauna en <strong>Safari</strong>.</li>
-        <li>Tocá el botón <strong>Compartir</strong> (el cuadrado con la flecha hacia arriba).</li>
-        <li>Elegí <strong>Agregar a inicio</strong> y después <strong>Agregar</strong>.</li>
+        <li>${t('Abrí Mi Fauna en <strong>Safari</strong>.')}</li>
+        <li>${t('Tocá el botón <strong>Compartir</strong> (el cuadrado con la flecha hacia arriba).')}</li>
+        <li>${t('Elegí <strong>Agregar a inicio</strong> y después <strong>Agregar</strong>.')}</li>
       </ol>
-      <p class="text-body-sm text-on-surface-variant mt-3">Queda como una app más. En el iPhone, las notificaciones sólo funcionan abriendo Mi Fauna desde ese ícono.</p>`,
+      <p class="text-body-sm text-on-surface-variant mt-3">${t('Queda como una app más. En el iPhone, las notificaciones sólo funcionan abriendo Mi Fauna desde ese ícono.')}</p>`,
     });
   }
 
@@ -1053,9 +1108,9 @@
 
   async function activarPush() {
     const reg = await registroSW;
-    if (!reg) throw new Error('Este navegador no permite notificaciones.');
+    if (!reg) throw new Error(t('Este navegador no permite notificaciones.'));
     const permiso = await Notification.requestPermission();
-    if (permiso !== 'granted') throw new Error('No diste permiso para las notificaciones. Lo podés cambiar en la configuración del navegador.');
+    if (permiso !== 'granted') throw new Error(t('No diste permiso para las notificaciones. Lo podés cambiar en la configuración del navegador.'));
     const sub = (await reg.pushManager.getSubscription()) ||
       (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: claveEnBytes(Estado.push.clave) }));
     await api('/api/push/suscribir', { metodo: 'POST', cuerpo: { suscripcion: sub.toJSON() } });
@@ -1070,47 +1125,47 @@
 
   async function abrirAvisosPush() {
     const modal = abrirModal({
-      titulo: 'Avisos en este dispositivo',
-      subtitulo: 'Te llega una notificación cuando se acerca una dosis o cuando es la hora de darla, además del correo. También le llega a tu familia, si la sumaste.',
+      titulo: t('Avisos en este dispositivo'),
+      subtitulo: t('Te llega una notificación cuando se acerca una dosis o cuando es la hora de darla, además del correo. También le llega a tu familia, si la sumaste.'),
       cuerpo: '<div data-panel-push></div>',
     });
     const raiz = modal.cuerpo.querySelector('[data-panel-push]');
     async function pintar() {
-      raiz.innerHTML = cargando('Revisando...');
+      raiz.innerHTML = cargando(t('Revisando...'));
       if (esIOS && !instalada()) {
-        raiz.innerHTML = `<p class="text-body-md">En el iPhone, primero instalá Mi Fauna en la pantalla de inicio y abrila desde ese ícono. Ahí vas a poder activar los avisos.</p>
-          <button type="button" class="btn btn-primario mt-4" data-como>${icono('install_mobile')}Cómo instalarla</button>`;
+        raiz.innerHTML = `<p class="text-body-md">${t('En el iPhone, primero instalá Mi Fauna en la pantalla de inicio y abrila desde ese ícono. Ahí vas a poder activar los avisos.')}</p>
+          <button type="button" class="btn btn-primario mt-4" data-como>${icono('install_mobile')}${t('Cómo instalarla')}</button>`;
         raiz.querySelector('[data-como]').addEventListener('click', () => { modal.cerrar(); instalarApp(); });
         return;
       }
       const denegado = Notification.permission === 'denied';
       const sub = await suscripcionActual().catch(() => null);
       if (sub && !denegado) {
-        raiz.innerHTML = `<p class="flex items-center gap-2 text-body-md">${insignia('Activados', 'ok', 'notifications_active')} en este dispositivo.</p>
+        raiz.innerHTML = `<p class="flex items-center gap-2 text-body-md">${insignia(t('Activados'), 'ok', 'notifications_active')} ${t('en este dispositivo.')}</p>
           <div class="flex flex-wrap gap-2 mt-4">
-            <button type="button" class="btn btn-secundario" data-probar>${icono('send')}Mandarme una prueba</button>
-            <button type="button" class="btn btn-fantasma" data-apagar>${icono('notifications_off')}Desactivar</button>
+            <button type="button" class="btn btn-secundario" data-probar>${icono('send')}${t('Mandarme una prueba')}</button>
+            <button type="button" class="btn btn-fantasma" data-apagar>${icono('notifications_off')}${t('Desactivar')}</button>
           </div>`;
         raiz.querySelector('[data-probar]').addEventListener('click', async () => {
           try {
             const r = await api('/api/push/prueba', { metodo: 'POST' });
-            avisar(r.enviados ? 'Listo: te mandamos una notificación de prueba.' : 'No se pudo entregar. Probá desactivar y volver a activar.', r.enviados ? 'ok' : 'error');
+            avisar(r.enviados ? t('Listo: te mandamos una notificación de prueba.') : t('No se pudo entregar. Probá desactivar y volver a activar.'), r.enviados ? 'ok' : 'error');
           } catch (e) { avisar(e.message, 'error'); }
         });
         raiz.querySelector('[data-apagar]').addEventListener('click', async () => {
-          try { await desactivarPush(); avisar('Avisos desactivados en este dispositivo.'); pintar(); } catch (e) { avisar(e.message, 'error'); }
+          try { await desactivarPush(); avisar(t('Avisos desactivados en este dispositivo.')); pintar(); } catch (e) { avisar(e.message, 'error'); }
         });
         return;
       }
       raiz.innerHTML = denegado
-        ? '<p class="text-body-md">Bloqueaste las notificaciones de Mi Fauna en este navegador. Para activarlas, permitilas desde el candado que está al lado de la dirección y volvé a esta ventana.</p>'
-        : `<p class="text-body-md">El navegador te va a pedir permiso. Podés activarlos en cada celular o computadora que uses.</p>
-          <button type="button" class="btn btn-primario mt-4" data-activar>${icono('notifications_active')}Activar avisos</button>`;
+        ? `<p class="text-body-md">${t('Bloqueaste las notificaciones de Mi Fauna en este navegador. Para activarlas, permitilas desde el candado que está al lado de la dirección y volvé a esta ventana.')}</p>`
+        : `<p class="text-body-md">${t('El navegador te va a pedir permiso. Podés activarlos en cada celular o computadora que uses.')}</p>
+          <button type="button" class="btn btn-primario mt-4" data-activar>${icono('notifications_active')}${t('Activar avisos')}</button>`;
       const activar = raiz.querySelector('[data-activar]');
       if (activar) {
         activar.addEventListener('click', async () => {
           activar.disabled = true;
-          try { await activarPush(); avisar('Listo: los avisos llegan a este dispositivo.'); pintar(); } catch (e) { avisar(e.message, 'error'); activar.disabled = false; }
+          try { await activarPush(); avisar(t('Listo: los avisos llegan a este dispositivo.')); pintar(); } catch (e) { avisar(e.message, 'error'); activar.disabled = false; }
         });
       }
     }
@@ -1124,7 +1179,7 @@
       const r = await fetch('/api/salud');
       salud = await r.json();
     } catch (e) {
-      salud = { db: false, motivo: 'No se pudo conectar con el servidor.' };
+      salud = { db: false, motivo: t('No se pudo conectar con el servidor.') };
     }
     Estado.salud = salud;
     pintarEstadoMail();
@@ -1138,6 +1193,7 @@
     }
     const { user } = await api('/auth/me');
     Estado.usuario = user;
+    sincronizarIdioma(user);
     pintarUsuario(user);
     iniciarLatido();
     try {
@@ -1157,31 +1213,31 @@
       // Cada N horas: la próxima se cuenta desde la fecha Y la hora de esta aplicación.
       const porHoras = Boolean(frec) && Fechas.esPorHoras(med.frecuencia_unidad);
       const ayuda = porHoras
-        ? `La próxima dosis se cuenta desde esta fecha y hora (${frec}) y te avisamos por correo a esa hora.`
+        ? t('La próxima dosis se cuenta desde esta fecha y hora ({frec}) y te avisamos por correo a esa hora.', { frec })
         : frec
-          ? `La próxima dosis se programa sola (${frec}) y se vuelve a avisar por correo.`
-          : 'Esta medicación no tiene frecuencia cargada, así que la próxima dosis queda sin fecha.';
+          ? t('La próxima dosis se programa sola ({frec}) y se vuelve a avisar por correo.', { frec })
+          : t('Esta medicación no tiene frecuencia cargada, así que la próxima dosis queda sin fecha.');
       formularioModal({
-        titulo: 'Registrar dosis aplicada',
+        titulo: t('Registrar dosis aplicada'),
         subtitulo: `${esc(med.nombre)}${med.mascota ? ` · ${esc(med.mascota)}` : ''}`,
         campos: [
           {
             nombre: 'fecha',
-            etiqueta: 'Fecha en que se aplicó',
+            etiqueta: t('Fecha en que se aplicó'),
             tipo: 'date',
             requerido: true,
             ancho: porHoras ? '' : 'completo',
             attrs: `max="${Fechas.hoyISO()}"`,
             ayuda: porHoras ? '' : ayuda,
           },
-          ...(porHoras ? [{ nombre: 'hora', etiqueta: 'Hora', tipo: 'time', requerido: true, ayuda }] : []),
+          ...(porHoras ? [{ nombre: 'hora', etiqueta: t('Hora'), tipo: 'time', requerido: true, ayuda }] : []),
         ],
         valores: { fecha: Fechas.hoyISO(), hora: Fechas.horaActual() },
-        enviar: 'Registrar dosis',
+        enviar: t('Registrar dosis'),
         alCerrar: () => resolve(false),
         alEnviar: async (d) => {
           const r = await api(`/api/medicaciones/${med.id}/aplicar`, { metodo: 'POST', cuerpo: d });
-          avisar(r.proxima_fecha ? `Dosis registrada. Próxima: ${fechaYHora(r.proxima_fecha, r.proxima_hora)}.` : 'Dosis registrada.');
+          avisar(r.proxima_fecha ? t('Dosis registrada. Próxima: {fecha}.', { fecha: fechaYHora(r.proxima_fecha, r.proxima_hora) }) : t('Dosis registrada.'));
           resolve(true);
         },
       });
@@ -1189,6 +1245,7 @@
   }
 
   window.UI = {
+    t, idioma, plural, botonIdioma, activarBotonesIdioma,
     Estado, esc, fecha, fechaYHora, fechaLarga, diasHasta, relativo, edadTexto, numero, kg, tipoLegible, ICONO_TIPO,
     normalizar, icono, insignia, estadoDosis, insigniaDosis, avatarMascota, cargando, estadoVacio,
     api, ErrorApi, avisar, abrirModal, confirmar, formularioModal, htmlCampo, abrirMenu, cerrarMenus,

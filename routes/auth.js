@@ -42,7 +42,7 @@ router.get('/google/callback', (req, res, next) => {
 // Login de desarrollo (sin Google). Sólo si ALLOW_DEV_LOGIN=true en .env
 router.post('/dev', async (req, res, next) => {
   if (!config.allowDevLogin) {
-    return res.status(403).json({ error: 'Login de desarrollo deshabilitado' });
+    return res.status(403).json({ error: req.t('Login de desarrollo deshabilitado') });
   }
   try {
     const email = 'demo@local.test';
@@ -50,7 +50,7 @@ router.post('/dev', async (req, res, next) => {
     let id;
     if (rows[0]) {
       if (rows[0].estado === 'suspendido') {
-        return res.status(403).json({ error: 'La cuenta demo está suspendida por un administrador.' });
+        return res.status(403).json({ error: req.t('La cuenta demo está suspendida por un administrador.') });
       }
       id = rows[0].id;
       await pool.query('UPDATE usuarios SET ultimo_ingreso = NOW() WHERE id = ?', [id]);

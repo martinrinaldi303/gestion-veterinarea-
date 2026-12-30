@@ -5,7 +5,7 @@
   const {
     esc, fecha, relativo, edadTexto, numero, kg, tipoLegible, ICONO_TIPO, icono, insignia,
     insigniaDosis, estadoDosis, cargando, estadoVacio, api, avisar, confirmar, formularioModal,
-    abrirMenu, registrarDosis, Estado, fechaYHora,
+    abrirMenu, registrarDosis, Estado, fechaYHora, t, plural,
   } = UI;
 
   const contenido = document.getElementById('contenido');
@@ -13,12 +13,12 @@
   let F = null; // ficha: { mascota, medicaciones, enfermedades, intervenciones, pesos, carnets, aplicaciones }
 
   const PESTANAS = [
-    { id: 'todo', texto: 'Historial completo', icono: 'history_edu' },
-    { id: 'enfermedades', texto: 'Enfermedades', icono: 'stethoscope', cuenta: () => F.enfermedades.length },
-    { id: 'medicaciones', texto: 'Medicaciones', icono: 'medication', cuenta: () => noVacunas().length },
-    { id: 'carnet', texto: 'Carnet de vacunación', icono: 'vaccines', cuenta: () => vacunas().length },
-    { id: 'intervenciones', texto: 'Intervenciones', icono: 'surgical', cuenta: () => F.intervenciones.length },
-    { id: 'peso', texto: 'Evolución de peso', icono: 'monitor_weight' },
+    { id: 'todo', texto: t('Historial completo'), icono: 'history_edu' },
+    { id: 'enfermedades', texto: t('Enfermedades'), icono: 'stethoscope', cuenta: () => F.enfermedades.length },
+    { id: 'medicaciones', texto: t('Medicaciones'), icono: 'medication', cuenta: () => noVacunas().length },
+    { id: 'carnet', texto: t('Carnet de vacunación'), icono: 'vaccines', cuenta: () => vacunas().length },
+    { id: 'intervenciones', texto: t('Intervenciones'), icono: 'surgical', cuenta: () => F.intervenciones.length },
+    { id: 'peso', texto: t('Evolución de peso'), icono: 'monitor_weight' },
   ];
   // Qué secciones muestra cada pestaña (null = todas)
   const SECCIONES = {
@@ -34,7 +34,6 @@
   const vacunas = () => F.medicaciones.filter((m) => m.tipo === 'vacuna');
   const noVacunas = () => F.medicaciones.filter((m) => m.tipo !== 'vacuna');
   const deBaja = () => !F.mascota.activo || Boolean(F.mascota.fecha_deceso);
-  const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
 
   // Las que tienen próxima dosis, de la más cercana a la más lejana (con la hora, si es cada N horas).
   const proximasDosis = () =>
@@ -62,9 +61,9 @@
     } catch (e) {
       contenido.innerHTML = `<div class="tarjeta mt-6">${estadoVacio({
         icono: e.status === 404 ? 'search_off' : 'error',
-        titulo: e.status === 404 ? 'No encontramos esa mascota' : 'No se pudo cargar la ficha',
-        texto: e.status === 404 ? 'Puede que el enlace sea viejo o que la mascota sea de otra cuenta.' : esc(e.message),
-        accion: '<a href="/app.html#mascotas" class="btn btn-primario">Ir a mis mascotas</a>',
+        titulo: e.status === 404 ? t('No encontramos esa mascota') : t('No se pudo cargar la ficha'),
+        texto: e.status === 404 ? t('Puede que el enlace sea viejo o que la mascota sea de otra cuenta.') : esc(e.message),
+        accion: '<a href="/app.html#mascotas" class="btn btn-primario">' + t('Ir a mis mascotas') + '</a>',
       })}</div>`;
       if (e.status === 404) {
         try {
@@ -76,7 +75,7 @@
     }
     UI.recordarMascota(id);
     UI.marcarNav('historial');
-    document.title = `${F.mascota.nombre} · Historial sanitario`;
+    document.title = `${F.mascota.nombre} · ${t('Historial sanitario')}`;
     pintar();
   }
 
@@ -86,7 +85,7 @@
     contenido.innerHTML = `<div class="flex flex-col gap-6">
       ${barraAcciones()}
       ${cabecera()}
-      <div class="flex gap-2 overflow-x-auto sin-barra no-imprimir" role="tablist" aria-label="Secciones de la ficha">
+      <div class="flex gap-2 overflow-x-auto sin-barra no-imprimir" role="tablist" aria-label="${t('Secciones de la ficha')}">
         ${PESTANAS.map(
           (p) => `<button type="button" role="tab" class="pestana" aria-selected="${p.id === pestana}" data-pestana="${p.id}">
             ${icono(p.icono)}${p.texto}${p.cuenta ? ` (${p.cuenta()})` : ''}</button>`
@@ -112,18 +111,18 @@
   function barraAcciones() {
     const m = F.mascota;
     return `<div class="flex flex-col md:flex-row md:items-center justify-between gap-3 no-imprimir">
-      <nav aria-label="Ubicación" class="flex items-center gap-1 etiqueta flex-wrap">
-        <a href="/app.html#mascotas" class="hover:text-primary">Mascotas</a>${icono('chevron_right', '', 14)}
-        <span>${esc(m.tipo_animal)}</span>${icono('chevron_right', '', 14)}
+      <nav aria-label="${t('Ubicación')}" class="flex items-center gap-1 etiqueta flex-wrap">
+        <a href="/app.html#mascotas" class="hover:text-primary">${t('Mascotas')}</a>${icono('chevron_right', '', 14)}
+        <span>${esc(t(m.tipo_animal))}</span>${icono('chevron_right', '', 14)}
         <span class="text-on-surface">${esc(m.nombre)}</span>
       </nav>
       <div class="flex flex-wrap items-center gap-2">
-        <button type="button" class="btn btn-secundario" data-imprimir aria-label="Imprimir ficha" title="Imprimir ficha">${icono('print')}<span class="hidden sm:inline">Imprimir ficha</span></button>
-        <button type="button" class="btn btn-secundario" data-familia aria-label="Familia: quiénes la cuidan" title="Familia: quiénes la cuidan">${icono('group')}<span class="hidden sm:inline">Familia</span></button>
-        ${esDueno() ? `<button type="button" class="btn btn-secundario" data-compartir-ficha aria-label="Compartir por link o QR" title="Compartir por link o QR">${icono('share')}<span class="hidden sm:inline">Compartir</span></button>` : ''}
-        <button type="button" class="btn btn-secundario" data-editar aria-label="Editar datos" title="Editar datos">${icono('edit')}<span class="hidden sm:inline">Editar</span></button>
-        <button type="button" class="btn btn-primario" data-nuevo aria-haspopup="menu" aria-expanded="false">${icono('add')}Nuevo registro${icono('expand_more')}</button>
-        <button type="button" class="btn btn-secundario btn-icono" data-mas aria-haspopup="menu" aria-expanded="false" aria-label="Más acciones">${icono('more_vert')}</button>
+        <button type="button" class="btn btn-secundario" data-imprimir aria-label="${t('Imprimir ficha')}" title="${t('Imprimir ficha')}">${icono('print')}<span class="hidden sm:inline">${t('Imprimir ficha')}</span></button>
+        <button type="button" class="btn btn-secundario" data-familia aria-label="${t('Familia: quiénes la cuidan')}" title="${t('Familia: quiénes la cuidan')}">${icono('group')}<span class="hidden sm:inline">${t('Familia')}</span></button>
+        ${esDueno() ? `<button type="button" class="btn btn-secundario" data-compartir-ficha aria-label="${t('Compartir por link o QR')}" title="${t('Compartir por link o QR')}">${icono('share')}<span class="hidden sm:inline">${t('Compartir')}</span></button>` : ''}
+        <button type="button" class="btn btn-secundario" data-editar aria-label="${t('Editar datos')}" title="${t('Editar datos')}">${icono('edit')}<span class="hidden sm:inline">${t('Editar')}</span></button>
+        <button type="button" class="btn btn-primario" data-nuevo aria-haspopup="menu" aria-expanded="false">${icono('add')}${t('Nuevo registro')}${icono('expand_more')}</button>
+        <button type="button" class="btn btn-secundario btn-icono" data-mas aria-haspopup="menu" aria-expanded="false" aria-label="${t('Más acciones')}">${icono('more_vert')}</button>
       </div>
     </div>`;
   }
@@ -135,19 +134,19 @@
     const atrasadas = F.medicaciones.filter((md) => estadoDosis(md.proxima_fecha, md.proxima_hora).atrasada).length;
     const ultimoPeso = F.pesos[F.pesos.length - 1];
 
-    let pastilla = insignia('Activa', 'ok', 'verified');
-    if (m.fecha_deceso) pastilla = insignia('Deceso', 'neutra', 'local_florist');
-    else if (!m.activo) pastilla = insignia('De baja', 'neutra', 'archive');
+    let pastilla = insignia(t('Activa'), 'ok', 'verified');
+    if (m.fecha_deceso) pastilla = insignia(t('Deceso'), 'neutra', 'local_florist');
+    else if (!m.activo) pastilla = insignia(t('De baja'), 'neutra', 'archive');
 
     const insignias = [];
-    if (!esDueno()) insignias.push(insignia(m.dueno ? `Te la compartió ${m.dueno}` : 'Compartida con vos', 'info', 'group'));
-    if (F.medicaciones.length) insignias.push(insignia(plural(F.medicaciones.length, 'medicación activa', 'medicaciones activas'), 'ok', 'medication'));
-    if (atrasadas && !deBaja()) insignias.push(insignia(plural(atrasadas, 'dosis atrasada', 'dosis atrasadas'), 'critico', 'error'));
+    if (!esDueno()) insignias.push(insignia(m.dueno ? t('Te la compartió {nombre}', { nombre: m.dueno }) : t('Compartida con vos'), 'info', 'group'));
+    if (F.medicaciones.length) insignias.push(insignia(plural(F.medicaciones.length, '{n} medicación activa', '{n} medicaciones activas'), 'ok', 'medication'));
+    if (atrasadas && !deBaja()) insignias.push(insignia(plural(atrasadas, '{n} dosis atrasada', '{n} dosis atrasadas'), 'critico', 'error'));
     if (!deBaja()) {
       const av = Estado.avisos; // configuración de avisos del usuario (comun.js)
-      if (av && !av.activo) insignias.push(insignia('Avisos por correo apagados', 'neutra', 'notifications_off'));
-      else if (av && av.envioActivo) insignias.push(insignia('Avisos por correo', 'info', 'forward_to_inbox'));
-      else insignias.push(insignia('Avisos por correo sin activar', 'neutra', 'mail'));
+      if (av && !av.activo) insignias.push(insignia(t('Avisos por correo apagados'), 'neutra', 'notifications_off'));
+      else if (av && av.envioActivo) insignias.push(insignia(t('Avisos por correo'), 'info', 'forward_to_inbox'));
+      else insignias.push(insignia(t('Avisos por correo sin activar'), 'neutra', 'mail'));
     }
 
     const prox = proximasDosis()[0];
@@ -157,66 +156,66 @@
         <div class="relative w-28 h-28 sm:w-32 sm:h-32 shrink-0 rounded-xl overflow-hidden bg-surface-container-high group">
           ${
             m.foto_url
-              ? `<img src="${esc(m.foto_url)}" alt="Foto de ${esc(m.nombre)}" class="w-full h-full object-cover">`
+              ? `<img src="${esc(m.foto_url)}" alt="${esc(t('Foto de {nombre}', { nombre: m.nombre }))}" class="w-full h-full object-cover">`
               : `<div class="w-full h-full grid place-items-center bg-primary/10 text-primary" aria-hidden="true">${icono('pets', '', 44)}</div>`
           }
           <span class="absolute bottom-1.5 right-1.5">${pastilla}</span>
           <label for="subir-foto" class="no-imprimir absolute inset-0 grid place-items-center bg-black/45 text-white opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity cursor-pointer">
-            <span class="flex flex-col items-center gap-1 text-body-sm font-medium">${icono('photo_camera', '', 22)}${m.foto_url ? 'Cambiar foto' : 'Agregar foto'}</span>
+            <span class="flex flex-col items-center gap-1 text-body-sm font-medium">${icono('photo_camera', '', 22)}${m.foto_url ? t('Cambiar foto') : t('Agregar foto')}</span>
           </label>
-          <label for="subir-foto" class="no-imprimir absolute top-1.5 right-1.5 w-8 h-8 rounded-full grid place-items-center bg-surface-container-lowest/90 text-on-surface cursor-pointer shadow" title="${m.foto_url ? 'Cambiar foto' : 'Agregar foto'}">${icono('photo_camera', '', 18)}</label>
-          <input id="subir-foto" type="file" accept="image/jpeg,image/png,image/webp,image/gif" class="sr-only" data-subir-foto aria-label="${m.foto_url ? 'Cambiar foto' : 'Agregar foto'}">
+          <label for="subir-foto" class="no-imprimir absolute top-1.5 right-1.5 w-8 h-8 rounded-full grid place-items-center bg-surface-container-lowest/90 text-on-surface cursor-pointer shadow" title="${m.foto_url ? t('Cambiar foto') : t('Agregar foto')}">${icono('photo_camera', '', 18)}</label>
+          <input id="subir-foto" type="file" accept="image/jpeg,image/png,image/webp,image/gif" class="sr-only" data-subir-foto aria-label="${m.foto_url ? t('Cambiar foto') : t('Agregar foto')}">
         </div>
         <div class="min-w-0">
           <h1 class="text-headline-xl break-words">${esc(m.nombre)}</h1>
-          <p class="text-body-md text-on-surface-variant mt-0.5">${esc(m.tipo_animal)}${edad ? ` · ${edad}` : ''}${castrado ? ' · Castrado/a' : ''}</p>
+          <p class="text-body-md text-on-surface-variant mt-0.5">${esc(t(m.tipo_animal))}${edad ? ` · ${edad}` : ''}${castrado ? ` · ${t('Castrado/a')}` : ''}</p>
           <div class="flex flex-wrap gap-1.5 mt-3">${insignias.join('')}</div>
         </div>
       </div>
 
       <dl class="grid grid-cols-2 md:grid-cols-3 gap-4 flex-1 panel-suave p-4 content-start">
         <div>
-          <dt class="etiqueta">Edad</dt>
+          <dt class="etiqueta">${t('Edad')}</dt>
           <dd class="text-headline-md mt-0.5">${edad || '—'}</dd>
-          <dd class="text-body-sm text-on-surface-variant num">${m.fecha_nacimiento ? `Nac.: ${fecha(m.fecha_nacimiento)}` : 'Sin fecha de nacimiento'}</dd>
+          <dd class="text-body-sm text-on-surface-variant num">${m.fecha_nacimiento ? t('Nac.: {fecha}', { fecha: fecha(m.fecha_nacimiento) }) : t('Sin fecha de nacimiento')}</dd>
         </div>
         <div>
-          <dt class="etiqueta">Peso actual</dt>
+          <dt class="etiqueta">${t('Peso actual')}</dt>
           <dd class="mt-0.5 flex items-baseline gap-1">${
             m.peso_kg != null
               ? `<span class="text-headline-md text-primary num">${numero(m.peso_kg)}</span><span class="text-label-sm text-on-surface-variant">kg</span>`
               : '<span class="text-headline-md">—</span>'
           }</dd>
-          <dd class="text-body-sm text-on-surface-variant">${ultimoPeso ? `Registrado el ${fecha(ultimoPeso.fecha)}` : 'Sin registrar'}</dd>
+          <dd class="text-body-sm text-on-surface-variant">${ultimoPeso ? t('Registrado el {fecha}', { fecha: fecha(ultimoPeso.fecha) }) : t('Sin registrar')}</dd>
         </div>
         <div class="col-span-2 md:col-span-1">
-          <dt class="etiqueta">Alimentación</dt>
+          <dt class="etiqueta">${t('Alimentación')}</dt>
           <dd class="text-body-md font-medium mt-0.5 break-words">${esc(m.tipo_alimento) || '—'}</dd>
         </div>
         <div class="col-span-2 md:col-span-3">
-          <dt class="etiqueta">Observaciones</dt>
+          <dt class="etiqueta">${t('Observaciones')}</dt>
           <dd class="mt-1 flex items-start gap-2 bg-surface-container-lowest px-3 py-2 rounded-lg text-body-sm">
-            ${icono('info', 'text-secondary mt-px', 16)}<span class="font-medium whitespace-pre-line">${m.notas ? esc(m.notas) : 'Sin observaciones.'}</span>
+            ${icono('info', 'text-secondary mt-px', 16)}<span class="font-medium whitespace-pre-line">${m.notas ? esc(m.notas) : t('Sin observaciones.')}</span>
           </dd>
-          ${m.fecha_deceso ? `<dd class="text-body-sm text-on-surface-variant mt-2">Deceso registrado el ${fecha(m.fecha_deceso)}.</dd>` : ''}
+          ${m.fecha_deceso ? `<dd class="text-body-sm text-on-surface-variant mt-2">${t('Deceso registrado el {fecha}.', { fecha: fecha(m.fecha_deceso) })}</dd>` : ''}
         </div>
       </dl>
 
       <div class="flex flex-col justify-between gap-3 p-4 rounded-xl panel-suave xl:w-[260px]">
         <div class="flex flex-col gap-1 min-w-0">
-          <span class="etiqueta">Próxima dosis</span>
+          <span class="etiqueta">${t('Próxima dosis')}</span>
           ${
             prox
               ? `<span class="text-headline-md break-words">${esc(prox.nombre)}</span>
                  <span class="text-body-sm text-on-surface-variant">${tipoLegible(prox.tipo)}${prox.dosis ? ` · ${esc(prox.dosis)}` : ''}</span>
                  <span class="flex items-center gap-2 mt-2 flex-wrap"><span class="text-label-md num">${fechaYHora(prox.proxima_fecha, prox.proxima_hora)}</span>${insigniaDosis(prox.proxima_fecha, prox.proxima_hora)}</span>`
-              : '<span class="text-body-md text-on-surface-variant">No hay dosis programadas.</span>'
+              : '<span class="text-body-md text-on-surface-variant">' + t('No hay dosis programadas.') + '</span>'
           }
         </div>
         ${
           prox
-            ? `<button type="button" class="btn btn-primario btn-sm no-imprimir" data-aplicar="${prox.id}">${icono('check')}Registrar dosis</button>`
-            : `<button type="button" class="btn btn-secundario btn-sm no-imprimir" data-agregar="medicaciones">${icono('add')}Agregar medicación</button>`
+            ? `<button type="button" class="btn btn-primario btn-sm no-imprimir" data-aplicar="${prox.id}">${icono('check')}${t('Registrar dosis')}</button>`
+            : `<button type="button" class="btn btn-secundario btn-sm no-imprimir" data-agregar="medicaciones">${icono('add')}${t('Agregar medicación')}</button>`
         }
       </div>
     </section>`;
@@ -240,8 +239,8 @@
     `<button type="button" class="btn btn-secundario btn-sm" data-agregar="${tipo}">${icono(ic)}${texto}</button>`;
 
   const accionesRegistro = (tabla, rid, nombre) => `<div class="flex gap-0.5 no-imprimir">
-      <button type="button" class="btn btn-fantasma btn-sm btn-icono" data-editar-reg="${tabla}:${rid}" aria-label="Editar ${esc(nombre)}" title="Editar">${icono('edit')}</button>
-      <button type="button" class="btn btn-fantasma btn-sm btn-icono" data-borrar-reg="${tabla}:${rid}" aria-label="Eliminar ${esc(nombre)}" title="Eliminar">${icono('delete')}</button>
+      <button type="button" class="btn btn-fantasma btn-sm btn-icono" data-editar-reg="${tabla}:${rid}" aria-label="${t('Editar {nombre}', { nombre: esc(nombre) })}" title="${t('Editar')}">${icono('edit')}</button>
+      <button type="button" class="btn btn-fantasma btn-sm btn-icono" data-borrar-reg="${tabla}:${rid}" aria-label="${t('Eliminar {nombre}', { nombre: esc(nombre) })}" title="${t('Eliminar')}">${icono('delete')}</button>
     </div>`;
 
   const vacio = (texto) => `<p class="text-body-md text-on-surface-variant">${texto}</p>`;
@@ -258,7 +257,7 @@
       <div class="flex items-center justify-between sm:justify-end gap-2 flex-wrap pl-7 sm:pl-0">
         <span class="flex items-center gap-2">${md.proxima_fecha ? `<span class="text-body-sm num">${fechaYHora(md.proxima_fecha, md.proxima_hora)}</span>` : ''}${insigniaDosis(md.proxima_fecha, md.proxima_hora)}</span>
         <span class="flex items-center gap-0.5 no-imprimir">
-          ${deBaja() ? '' : `<button type="button" class="btn btn-secundario btn-sm" data-aplicar="${md.id}" title="Registrar dosis aplicada" aria-label="Registrar dosis de ${esc(md.nombre)}">${icono('check')}<span class="sm:hidden xl:inline">Registrar</span></button>`}
+          ${deBaja() ? '' : `<button type="button" class="btn btn-secundario btn-sm" data-aplicar="${md.id}" title="${t('Registrar dosis aplicada')}" aria-label="${t('Registrar dosis de {nombre}', { nombre: esc(md.nombre) })}">${icono('check')}<span class="sm:hidden xl:inline">${t('Registrar')}</span></button>`}
           ${accionesRegistro('medicaciones', md.id, md.nombre)}
         </span>
       </div>
@@ -268,11 +267,11 @@
   // La medicación que se indicó para una enfermedad o intervención (puede ser más de una).
   function medicacionAsociada(tabla, reg) {
     const lista = medicacionesDe(tabla, reg.id);
-    const titulo = lista.length ? `Medicación (${lista.length})` : 'Sin medicación asociada';
+    const titulo = lista.length ? `${t('Medicación')} (${lista.length})` : t('Sin medicación asociada');
     return `<div class="flex flex-col gap-2 pt-3 mt-1 border-t border-borde">
       <div class="flex items-center justify-between gap-2">
         <p class="etiqueta">${titulo}</p>
-        <button type="button" class="btn btn-fantasma btn-sm no-imprimir" data-agregar-med="${tabla}:${reg.id}" aria-label="Agregar medicación para ${esc(reg.nombre)}">${icono('add')}Agregar medicación</button>
+        <button type="button" class="btn btn-fantasma btn-sm no-imprimir" data-agregar-med="${tabla}:${reg.id}" aria-label="${t('Agregar medicación para {nombre}', { nombre: esc(reg.nombre) })}">${icono('add')}${t('Agregar medicación')}</button>
       </div>
       ${lista.length ? `<ul class="flex flex-col gap-2">${lista.map(filaAsociada).join('')}</ul>` : ''}
     </div>`;
@@ -280,9 +279,9 @@
 
   function secEnfermedades() {
     const ESTADO = {
-      activa: ['Activa', 'aviso', 'monitor_heart'],
-      cronica: ['Crónica', 'info', 'all_inclusive'],
-      tratada: ['Tratada', 'ok', 'check_circle'],
+      activa: [t('Activa'), 'aviso', 'monitor_heart'],
+      cronica: [t('Crónica'), 'info', 'all_inclusive'],
+      tratada: [t('Tratada'), 'ok', 'check_circle'],
     };
     const cuerpo = F.enfermedades.length
       ? `<div class="flex flex-col gap-3">${F.enfermedades
@@ -292,7 +291,7 @@
               <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
                 <div class="flex items-center gap-2 flex-wrap min-w-0"><h3 class="text-headline-md break-words">${esc(r.nombre)}</h3>${insignia(txt, clase, ic)}</div>
                 <div class="flex items-center gap-2 shrink-0">
-                  <span class="text-body-sm text-on-surface-variant num">Detección: ${fecha(r.fecha_diagnostico)}</span>
+                  <span class="text-body-sm text-on-surface-variant num">${t('Detección: {fecha}', { fecha: fecha(r.fecha_diagnostico) })}</span>
                   ${accionesRegistro('enfermedades', r.id, r.nombre)}
                 </div>
               </div>
@@ -301,21 +300,21 @@
             </article>`;
           })
           .join('')}</div>`
-      : vacio('No hay enfermedades registradas.');
-    return seccion('enfermedades', 'stethoscope', 'Enfermedades registradas', 'Diagnósticos, su seguimiento y su medicación', botonAgregar('enfermedades', 'Agregar diagnóstico'), cuerpo);
+      : vacio(t('No hay enfermedades registradas.'));
+    return seccion('enfermedades', 'stethoscope', t('Enfermedades registradas'), t('Diagnósticos, su seguimiento y su medicación'), botonAgregar('enfermedades', t('Agregar diagnóstico')), cuerpo);
   }
 
   function estadoAviso(md) {
-    if (!md.proxima_fecha) return `${icono('remove', 'text-outline', 16)}<span>Sin próxima fecha</span>`;
-    if (md.notificado) return `${icono('mark_email_read', 'text-primary', 16)}<span>Aviso enviado</span>`;
+    if (!md.proxima_fecha) return `${icono('remove', 'text-outline', 16)}<span>${t('Sin próxima fecha')}</span>`;
+    if (md.notificado) return `${icono('mark_email_read', 'text-primary', 16)}<span>${t('Aviso enviado')}</span>`;
     // Según la configuración de avisos del usuario; si están apagados, se dice.
     const av = Estado.avisos;
-    if (av && !av.activo) return `${icono('notifications_off', 'text-outline', 16)}<span>Avisos apagados</span>`;
+    if (av && !av.activo) return `${icono('notifications_off', 'text-outline', 16)}<span>${t('Avisos apagados')}</span>`;
     // Cada N horas: el aviso sale a la hora de la dosis, no en el resumen diario.
-    if (md.proxima_hora) return `${icono('schedule_send', 'text-tertiary', 16)}<span>Se avisa a las ${esc(md.proxima_hora)} hs</span>`;
+    if (md.proxima_hora) return `${icono('schedule_send', 'text-tertiary', 16)}<span>${t('Se avisa a las {hora} hs', { hora: esc(md.proxima_hora) })}</span>`;
     const dias = av ? av.dias : 1;
-    const cuando = dias === 0 ? 'el mismo día' : dias === 1 ? '1 día antes' : `${dias} días antes`;
-    return `${icono('schedule_send', 'text-tertiary', 16)}<span>Se avisa ${cuando}${av ? `, ${esc(av.hora)} hs` : ''}</span>`;
+    const cuando = dias === 0 ? t('el mismo día') : dias === 1 ? t('1 día antes') : t('{n} días antes', { n: dias });
+    return `${icono('schedule_send', 'text-tertiary', 16)}<span>${av ? t('Se avisa {cuando}, {hora} hs', { cuando, hora: esc(av.hora) }) : t('Se avisa {cuando}', { cuando })}</span>`;
   }
 
   function tarjetaMedicacion(md) {
@@ -326,18 +325,18 @@
         <div class="flex items-center gap-3 min-w-0">
           <div class="w-10 h-10 rounded-lg bg-primary/10 text-primary grid place-items-center shrink-0">${icono(ICONO_TIPO[md.tipo] || 'medication', '', 22)}</div>
           <div class="min-w-0"><h3 class="text-headline-md break-words">${esc(md.nombre)}</h3>
-          <p class="text-body-sm text-on-surface-variant">${tipoLegible(md.tipo)}${para ? ` · Para ${esc(para.nombre)}` : ''}</p></div>
+          <p class="text-body-sm text-on-surface-variant">${tipoLegible(md.tipo)}${para ? ` · ${t('Para {cosa}', { cosa: esc(para.nombre) })}` : ''}</p></div>
         </div>
         <div class="flex items-center gap-2 no-imprimir">
-          ${deBaja() ? '' : `<button type="button" class="btn btn-primario btn-sm" data-aplicar="${md.id}">${icono('check')}Registrar dosis</button>`}
+          ${deBaja() ? '' : `<button type="button" class="btn btn-primario btn-sm" data-aplicar="${md.id}">${icono('check')}${t('Registrar dosis')}</button>`}
           ${accionesRegistro('medicaciones', md.id, md.nombre)}
         </div>
       </div>
       <dl class="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 rounded-lg bg-surface-container-lowest">
-        <div><dt class="etiqueta">Dosis / frecuencia</dt><dd class="text-label-md mt-1">${esc(md.dosis) || '—'}${frec ? `<span class="block text-body-sm text-on-surface-variant">${frec}</span>` : ''}</dd></div>
-        <div><dt class="etiqueta">Última aplicación</dt><dd class="text-label-md mt-1 num">${fechaYHora(md.fecha_aplicacion, md.hora_aplicacion)}</dd></div>
-        <div><dt class="etiqueta">Próxima dosis</dt><dd class="mt-1 flex flex-col items-start gap-1">${md.proxima_fecha ? `<span class="text-label-md num">${fechaYHora(md.proxima_fecha, md.proxima_hora)}</span>` : ''}${insigniaDosis(md.proxima_fecha, md.proxima_hora)}</dd></div>
-        <div><dt class="etiqueta">Aviso por correo</dt><dd class="mt-1 text-body-sm flex items-start gap-1.5">${estadoAviso(md)}</dd></div>
+        <div><dt class="etiqueta">${t('Dosis / frecuencia')}</dt><dd class="text-label-md mt-1">${esc(md.dosis) || '—'}${frec ? `<span class="block text-body-sm text-on-surface-variant">${frec}</span>` : ''}</dd></div>
+        <div><dt class="etiqueta">${t('Última aplicación')}</dt><dd class="text-label-md mt-1 num">${fechaYHora(md.fecha_aplicacion, md.hora_aplicacion)}</dd></div>
+        <div><dt class="etiqueta">${t('Próxima dosis')}</dt><dd class="mt-1 flex flex-col items-start gap-1">${md.proxima_fecha ? `<span class="text-label-md num">${fechaYHora(md.proxima_fecha, md.proxima_hora)}</span>` : ''}${insigniaDosis(md.proxima_fecha, md.proxima_hora)}</dd></div>
+        <div><dt class="etiqueta">${t('Aviso por correo')}</dt><dd class="mt-1 text-body-sm flex items-start gap-1.5">${estadoAviso(md)}</dd></div>
       </dl>
       ${md.notas ? `<p class="text-body-sm text-on-surface-variant whitespace-pre-line">${esc(md.notas)}</p>` : ''}
     </article>`;
@@ -347,8 +346,8 @@
     const lista = noVacunas();
     const cuerpo = lista.length
       ? `<div class="flex flex-col gap-3">${lista.map(tarjetaMedicacion).join('')}</div>`
-      : vacio('No hay medicación registrada. Las vacunas están en el carnet de vacunación.');
-    return seccion('medicaciones', 'pill', 'Medicación', 'Antiparasitarios y tratamientos con su frecuencia', botonAgregar('medicaciones', 'Agregar medicación', 'post_add'), cuerpo);
+      : vacio(t('No hay medicación registrada. Las vacunas están en el carnet de vacunación.'));
+    return seccion('medicaciones', 'pill', t('Medicación'), t('Antiparasitarios y tratamientos con su frecuencia'), botonAgregar('medicaciones', t('Agregar medicación'), 'post_add'), cuerpo);
   }
 
   function secCarnet() {
@@ -358,26 +357,26 @@
 
     const tabla = lista.length
       ? `<div class="overflow-x-auto rounded-lg border border-borde"><table class="tabla tabla-movil">
-          <thead><tr><th>Vacuna</th><th>Última aplicación</th><th>Próximo vencimiento</th><th class="hidden xl:table-cell">Recordatorio</th><th class="der no-imprimir"><span class="sr-only">Acciones</span></th></tr></thead>
+          <thead><tr><th>${t('Vacuna')}</th><th>${t('Última aplicación')}</th><th>${t('Próximo vencimiento')}</th><th class="hidden xl:table-cell">${t('Recordatorio')}</th><th class="der no-imprimir"><span class="sr-only">${t('Acciones')}</span></th></tr></thead>
           <tbody>${lista
             .map((v) => {
               const frec = Fechas.describirFrecuencia(v.frecuencia_valor, v.frecuencia_unidad);
               return `<tr>
-                <td data-etiqueta="Vacuna"><span class="flex items-center gap-2">${icono(estadoDosis(v.proxima_fecha, v.proxima_hora).atrasada ? 'event_busy' : 'verified', 'text-primary', 18)}
-                  <span><span class="block font-medium">${esc(v.nombre)}</span><span class="block text-body-sm text-on-surface-variant">${[esc(v.dosis), frec].filter(Boolean).join(' · ') || 'Sin frecuencia cargada'}</span></span></span></td>
-                <td data-etiqueta="Última aplicación" class="num">${fechaYHora(v.fecha_aplicacion, v.hora_aplicacion)}</td>
-                <td data-etiqueta="Vencimiento"><span class="flex flex-col items-end sm:items-start gap-1">${v.proxima_fecha ? `<span class="num font-medium">${fechaYHora(v.proxima_fecha, v.proxima_hora)}</span>` : ''}${insigniaDosis(v.proxima_fecha, v.proxima_hora)}</span></td>
-                <td data-etiqueta="Recordatorio" class="hidden xl:table-cell text-body-sm"><span class="flex items-start gap-1.5">${estadoAviso(v)}</span></td>
+                <td data-etiqueta="${t('Vacuna')}"><span class="flex items-center gap-2">${icono(estadoDosis(v.proxima_fecha, v.proxima_hora).atrasada ? 'event_busy' : 'verified', 'text-primary', 18)}
+                  <span><span class="block font-medium">${esc(v.nombre)}</span><span class="block text-body-sm text-on-surface-variant">${[esc(v.dosis), frec].filter(Boolean).join(' · ') || t('Sin frecuencia cargada')}</span></span></span></td>
+                <td data-etiqueta="${t('Última aplicación')}" class="num">${fechaYHora(v.fecha_aplicacion, v.hora_aplicacion)}</td>
+                <td data-etiqueta="${t('Vencimiento')}"><span class="flex flex-col items-end sm:items-start gap-1">${v.proxima_fecha ? `<span class="num font-medium">${fechaYHora(v.proxima_fecha, v.proxima_hora)}</span>` : ''}${insigniaDosis(v.proxima_fecha, v.proxima_hora)}</span></td>
+                <td data-etiqueta="${t('Recordatorio')}" class="hidden xl:table-cell text-body-sm"><span class="flex items-start gap-1.5">${estadoAviso(v)}</span></td>
                 <td class="der acciones no-imprimir"><div class="flex justify-end items-center gap-1">
-                  ${deBaja() ? '' : `<button type="button" class="btn btn-secundario btn-sm" data-aplicar="${v.id}" title="Registrar dosis aplicada">${icono('check')}<span class="sm:hidden lg:inline">Registrar</span></button>`}
+                  ${deBaja() ? '' : `<button type="button" class="btn btn-secundario btn-sm" data-aplicar="${v.id}" title="${t('Registrar dosis aplicada')}">${icono('check')}<span class="sm:hidden lg:inline">${t('Registrar')}</span></button>`}
                   ${accionesRegistro('medicaciones', v.id, v.nombre)}</div></td>
               </tr>`;
             })
             .join('')}</tbody></table></div>`
-      : vacio('Todavía no hay vacunas registradas.');
+      : vacio(t('Todavía no hay vacunas registradas.'));
 
     const historial = aplicadas.length
-      ? `<div><p class="etiqueta mb-2">Dosis aplicadas</p>
+      ? `<div><p class="etiqueta mb-2">${t('Dosis aplicadas')}</p>
           <ul class="grid grid-cols-1 sm:grid-cols-2 gap-x-6">${aplicadas
             .map((a) => `<li class="flex items-center justify-between gap-3 py-1.5 border-b border-borde text-body-sm"><span>${esc(a.nombre)}</span><span class="num text-on-surface-variant">${fechaYHora(a.fecha, a.hora)}</span></li>`)
             .join('')}</ul></div>`
@@ -385,9 +384,9 @@
 
     const escaneados = `<div class="no-imprimir">
         <div class="flex items-center justify-between gap-2 mb-2 flex-wrap">
-          <p class="etiqueta">Carnet escaneado o fotografiado</p>
-          <label class="btn btn-secundario btn-sm cursor-pointer focus-within:ring-2 focus-within:ring-primary">${icono('upload_file')}Subir carnet
-            <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" class="sr-only" data-subir-carnet aria-label="Subir carnet de vacunación (imagen o PDF)">
+          <p class="etiqueta">${t('Carnet escaneado o fotografiado')}</p>
+          <label class="btn btn-secundario btn-sm cursor-pointer focus-within:ring-2 focus-within:ring-primary">${icono('upload_file')}${t('Subir carnet')}
+            <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" class="sr-only" data-subir-carnet aria-label="${t('Subir carnet de vacunación (imagen o PDF)')}">
           </label>
         </div>
         ${
@@ -395,35 +394,35 @@
             ? `<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">${F.carnets
                 .map(
                   (c) => `<figure class="relative rounded-xl border border-borde overflow-hidden bg-surface-container-low">
-                  <a href="${esc(c.url)}" target="_blank" rel="noopener" class="block foco" title="Abrir ${esc(c.nombre_original || 'carnet')}">
+                  <a href="${esc(c.url)}" target="_blank" rel="noopener" class="block foco" title="${t('Abrir {nombre}', { nombre: esc(c.nombre_original || t('carnet')) })}">
                     ${
                       c.mime === 'application/pdf'
                         ? `<div class="h-32 grid place-items-center text-on-surface-variant">${icono('picture_as_pdf', '', 40)}</div>`
-                        : `<img src="${esc(c.url)}" alt="Carnet: ${esc(c.nombre_original || 'imagen')}" loading="lazy" class="w-full h-32 object-cover">`
+                        : `<img src="${esc(c.url)}" alt="${t('Carnet: {nombre}', { nombre: esc(c.nombre_original || t('imagen')) })}" loading="lazy" class="w-full h-32 object-cover">`
                     }
                   </a>
                   <figcaption class="flex items-center justify-between gap-1 px-2.5 py-1.5 text-body-sm">
-                    <span class="truncate" title="${esc(c.nombre_original)}">${esc(c.nombre_original || 'Carnet')}</span>
-                    <button type="button" class="btn btn-fantasma btn-sm btn-icono shrink-0" data-borrar-carnet="${c.id}" aria-label="Quitar ${esc(c.nombre_original || 'carnet')}">${icono('delete')}</button>
+                    <span class="truncate" title="${esc(c.nombre_original)}">${esc(c.nombre_original || t('Carnet'))}</span>
+                    <button type="button" class="btn btn-fantasma btn-sm btn-icono shrink-0" data-borrar-carnet="${c.id}" aria-label="${t('Quitar {nombre}', { nombre: esc(c.nombre_original || t('carnet')) })}">${icono('delete')}</button>
                   </figcaption>
                 </figure>`
                 )
                 .join('')}</div>`
-            : '<p class="text-body-sm text-on-surface-variant">Subí una foto o un PDF del carnet en papel (JPG, PNG, WEBP o PDF).</p>'
+            : '<p class="text-body-sm text-on-surface-variant">' + t('Subí una foto o un PDF del carnet en papel (JPG, PNG, WEBP o PDF).') + '</p>'
         }
       </div>`;
 
     const encabezadoImpresion = `<div class="solo-imprimir mb-4">
-        <p style="font-size:20px;font-weight:600">Carnet de vacunación de ${esc(m.nombre)}</p>
-        <p>${esc(m.tipo_animal)}${m.fecha_nacimiento ? ` · Nacimiento: ${fecha(m.fecha_nacimiento)}` : ''} · Impreso el ${fecha(Fechas.hoyISO())}</p>
+        <p style="font-size:20px;font-weight:600">${t('Carnet de vacunación de {nombre}', { nombre: esc(m.nombre) })}</p>
+        <p>${esc(t(m.tipo_animal))}${m.fecha_nacimiento ? ` · ${t('Nacimiento: {fecha}', { fecha: fecha(m.fecha_nacimiento) })}` : ''} · ${t('Impreso el {fecha}', { fecha: fecha(Fechas.hoyISO()) })}</p>
       </div>`;
 
     return seccion(
       'carnet',
       'vaccines',
-      'Carnet de vacunación',
-      'Vacunas aplicadas, próximos vencimientos y el carnet escaneado',
-      `${botonAgregar('vacuna', 'Agregar vacuna', 'add_task')}<button type="button" class="btn btn-secundario btn-sm" data-imprimir-carnet>${icono('print')}Imprimir carnet</button>${esDueno() ? `<button type="button" class="btn btn-secundario btn-sm" data-compartir-carnet>${icono('share')}Compartir carnet</button>` : ''}`,
+      t('Carnet de vacunación'),
+      t('Vacunas aplicadas, próximos vencimientos y el carnet escaneado'),
+      `${botonAgregar('vacuna', t('Agregar vacuna'), 'add_task')}<button type="button" class="btn btn-secundario btn-sm" data-imprimir-carnet>${icono('print')}${t('Imprimir carnet')}</button>${esDueno() ? `<button type="button" class="btn btn-secundario btn-sm" data-compartir-carnet>${icono('share')}${t('Compartir carnet')}</button>` : ''}`,
       `${encabezadoImpresion}<div class="flex flex-col gap-5">${tabla}${historial}${escaneados}</div>`
     );
   }
@@ -435,15 +434,15 @@
             (r) => `<article class="panel-suave p-4 rounded-xl flex flex-col gap-2">
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">${icono(ICONO_TIPO[r.tipo] || 'medical_services', 'text-tertiary', 20)}<h3 class="text-headline-md break-words">${esc(r.nombre)}</h3></div>
-                <div class="flex items-center gap-2 shrink-0">${insignia(`${tipoLegible(r.tipo)} · ${r.fecha ? fecha(r.fecha) : 'sin fecha'}`, 'neutra')}${accionesRegistro('intervenciones', r.id, r.nombre)}</div>
+                <div class="flex items-center gap-2 shrink-0">${insignia(`${tipoLegible(r.tipo)} · ${r.fecha ? fecha(r.fecha) : t('sin fecha')}`, 'neutra')}${accionesRegistro('intervenciones', r.id, r.nombre)}</div>
               </div>
               ${r.notas ? `<p class="text-body-md whitespace-pre-line">${esc(r.notas)}</p>` : ''}
               ${medicacionAsociada('intervenciones', r)}
             </article>`
           )
           .join('')}</div>`
-      : vacio('No hay intervenciones registradas.');
-    return seccion('intervenciones', 'medical_services', 'Intervenciones quirúrgicas', 'Castración, cirugías y otros procedimientos', botonAgregar('intervenciones', 'Agregar intervención'), cuerpo);
+      : vacio(t('No hay intervenciones registradas.'));
+    return seccion('intervenciones', 'medical_services', t('Intervenciones quirúrgicas'), t('Castración, cirugías y otros procedimientos'), botonAgregar('intervenciones', t('Agregar intervención')), cuerpo);
   }
 
   function secPeso() {
@@ -454,11 +453,11 @@
       const delta = p.length > 1 ? ultimo.peso_kg - p[0].peso_kg : null;
       const ic = delta == null || Math.abs(delta) < 0.005 ? 'trending_flat' : delta > 0 ? 'trending_up' : 'trending_down';
       resumen = `<div class="flex items-center justify-between gap-3 p-3 rounded-lg panel-suave">
-        <div><span class="etiqueta block">Peso actual</span>
+        <div><span class="etiqueta block">${t('Peso actual')}</span>
           <span class="text-headline-lg text-primary num">${numero(ultimo.peso_kg)} <span class="text-label-md text-on-surface-variant font-normal">kg</span></span></div>
         ${
           delta != null
-            ? `<div class="text-right"><span class="etiqueta block">Desde ${fecha(p[0].fecha)}</span>
+            ? `<div class="text-right"><span class="etiqueta block">${t('Desde {fecha}', { fecha: fecha(p[0].fecha) })}</span>
                 <span class="text-label-md flex items-center justify-end gap-1">${icono(ic, '', 16)}${delta > 0 ? '+' : ''}${numero(delta)} kg</span></div>`
             : ''
         }
@@ -472,7 +471,7 @@
             (r) => `<li class="py-1.5 flex items-center justify-between gap-2">
               <span class="num text-on-surface-variant">${fecha(r.fecha)}</span>
               <span class="num font-medium">${kg(r.peso_kg)}</span>
-              <button type="button" class="btn btn-fantasma btn-sm btn-icono no-imprimir" data-borrar-reg="pesos:${r.id}" aria-label="Eliminar el peso del ${fecha(r.fecha)}">${icono('delete')}</button>
+              <button type="button" class="btn btn-fantasma btn-sm btn-icono no-imprimir" data-borrar-reg="pesos:${r.id}" aria-label="${t('Eliminar el peso del {fecha}', { fecha: fecha(r.fecha) })}">${icono('delete')}</button>
             </li>`
           )
           .join('')}</ul>`
@@ -480,10 +479,10 @@
     return seccion(
       'peso',
       'monitor_weight',
-      'Evolución de peso',
-      p.length ? plural(p.length, 'registro', 'registros') : '',
-      botonAgregar('pesos', 'Registrar peso', 'add'),
-      p.length ? `<div class="flex flex-col gap-4">${resumen}<div id="g-peso"></div>${lista}</div>` : vacio('Todavía no hay pesos registrados.')
+      t('Evolución de peso'),
+      p.length ? plural(p.length, '{n} registro', '{n} registros') : '',
+      botonAgregar('pesos', t('Registrar peso'), 'add'),
+      p.length ? `<div class="flex flex-col gap-4">${resumen}<div id="g-peso"></div>${lista}</div>` : vacio(t('Todavía no hay pesos registrados.'))
     );
   }
 
@@ -492,7 +491,7 @@
     if (!cont || F.pesos.length < 2) return;
     Graficos.dibujar(cont, {
       tipo: 'line',
-      titulo: `Evolución de peso de ${F.mascota.nombre}`,
+      titulo: t('Evolución de peso de {nombre}', { nombre: F.mascota.nombre }),
       unidad: 'kg',
       labels: F.pesos.map((p) => fecha(p.fecha)),
       datos: F.pesos.map((p) => p.peso_kg),
@@ -513,9 +512,9 @@
             </li>`;
           })
           .join('')}</ul>`
-      : vacio('Sin dosis programadas.');
+      : vacio(t('Sin dosis programadas.'));
     return `<section class="tarjeta p-4 flex flex-col gap-3" id="seccion-hitos" data-sec="hitos">
-      <div class="flex items-center justify-between"><h2 class="text-headline-md">Próximos hitos</h2>${icono('notifications_active', 'text-primary')}</div>
+      <div class="flex items-center justify-between"><h2 class="text-headline-md">${t('Próximos hitos')}</h2>${icono('notifications_active', 'text-primary')}</div>
       ${cuerpo}
     </section>`;
   }
@@ -529,15 +528,15 @@
               <span class="flex-1 min-w-0 break-words">${esc(a.nombre)}</span><span class="num text-on-surface-variant shrink-0">${fechaYHora(a.fecha, a.hora)}</span></li>`
           )
           .join('')}</ul>`
-      : vacio('Todavía no hay dosis aplicadas.');
+      : vacio(t('Todavía no hay dosis aplicadas.'));
     return `<section class="tarjeta p-4 flex flex-col gap-3" id="seccion-dosis" data-sec="dosis">
-      <div class="flex items-center justify-between"><h2 class="text-headline-md">Últimas dosis aplicadas</h2>${icono('history', 'text-primary')}</div>
+      <div class="flex items-center justify-between"><h2 class="text-headline-md">${t('Últimas dosis aplicadas')}</h2>${icono('history', 'text-primary')}</div>
       ${cuerpo}
     </section>`;
   }
 
   // ------------------------------------------------------------ formularios
-  const OPC_UNIDAD = [['', 'Sin frecuencia'], ['horas', 'horas'], ['dias', 'días'], ['semanas', 'semanas'], ['meses', 'meses'], ['anios', 'años']];
+  const OPC_UNIDAD = [['', t('Sin frecuencia')], ['horas', t('horas')], ['dias', t('días')], ['semanas', t('semanas')], ['meses', t('meses')], ['anios', t('años')]];
 
   async function guardar(url, metodo, cuerpo, mensaje) {
     await api(url, { metodo, cuerpo });
@@ -549,19 +548,19 @@
   function formMascota() {
     const m = F.mascota;
     const campos = [
-      { nombre: 'nombre', etiqueta: 'Nombre', requerido: true, attrs: 'maxlength="120"' },
-      { nombre: 'tipo_animal', etiqueta: 'Tipo de animal', requerido: true, attrs: 'maxlength="60"' },
-      { nombre: 'fecha_nacimiento', etiqueta: 'Fecha de nacimiento', tipo: 'date', attrs: `max="${Fechas.hoyISO()}"` },
-      { nombre: 'peso_kg', etiqueta: 'Peso (kg)', tipo: 'number', attrs: 'min="0.01" max="999" step="0.01" inputmode="decimal"', ayuda: 'Si cambia, se agrega al historial de peso con la fecha de hoy.' },
-      { nombre: 'tipo_alimento', etiqueta: 'Alimento', ancho: 'completo', attrs: 'maxlength="160"' },
-      { nombre: 'notas', etiqueta: 'Observaciones', tipo: 'textarea', ancho: 'completo' },
+      { nombre: 'nombre', etiqueta: t('Nombre'), requerido: true, attrs: 'maxlength="120"' },
+      { nombre: 'tipo_animal', etiqueta: t('Tipo de animal'), requerido: true, attrs: 'maxlength="60"' },
+      { nombre: 'fecha_nacimiento', etiqueta: t('Fecha de nacimiento'), tipo: 'date', attrs: `max="${Fechas.hoyISO()}"` },
+      { nombre: 'peso_kg', etiqueta: t('Peso (kg)'), tipo: 'number', attrs: 'min="0.01" max="999" step="0.01" inputmode="decimal"', ayuda: t('Si cambia, se agrega al historial de peso con la fecha de hoy.') },
+      { nombre: 'tipo_alimento', etiqueta: t('Alimento'), ancho: 'completo', attrs: 'maxlength="160"' },
+      { nombre: 'notas', etiqueta: t('Observaciones'), tipo: 'textarea', ancho: 'completo' },
     ];
-    if (m.fecha_deceso) campos.push({ nombre: 'fecha_deceso', etiqueta: 'Fecha de deceso', tipo: 'date', attrs: `max="${Fechas.hoyISO()}"` });
+    if (m.fecha_deceso) campos.push({ nombre: 'fecha_deceso', etiqueta: t('Fecha de deceso'), tipo: 'date', attrs: `max="${Fechas.hoyISO()}"` });
     formularioModal({
-      titulo: `Editar a ${m.nombre}`,
+      titulo: t('Editar a {nombre}', { nombre: m.nombre }),
       campos,
       valores: m,
-      alEnviar: (d) => guardar(`/api/mascotas/${id}`, 'PUT', d, 'Datos actualizados.'),
+      alEnviar: (d) => guardar(`/api/mascotas/${id}`, 'PUT', d, t('Datos actualizados.')),
     });
   }
 
@@ -574,37 +573,37 @@
         // desde el día en que se carga (para hoy está el botón "Ahora").
         { tipo: tipoInicial || 'antiparasitario', frecuencia_unidad: esVacuna ? 'anios' : '', vinculo: vinculo || '' };
     const calcular = (v) => Fechas.proximaDosis(v.fecha_aplicacion, v.hora_aplicacion, v.frecuencia_valor, v.frecuencia_unidad);
-    const AYUDA_PROXIMA = 'Se completa sola con la frecuencia. Podés cambiarla a mano.';
+    const AYUDA_PROXIMA = t('Se completa sola con la frecuencia. Podés cambiarla a mano.');
 
     // A qué enfermedad o intervención se asocia (si hay alguna; a una vacuna, sólo si ya lo estaba).
     const opcVinculo = [
-      ['', 'Ninguna (uso general)'],
-      ...F.enfermedades.map((e) => [`enfermedades:${e.id}`, `Enfermedad: ${e.nombre}`]),
-      ...F.intervenciones.map((i) => [`intervenciones:${i.id}`, `Intervención: ${i.nombre}`]),
+      ['', t('Ninguna (uso general)')],
+      ...F.enfermedades.map((e) => [`enfermedades:${e.id}`, t('Enfermedad: {nombre}', { nombre: e.nombre })]),
+      ...F.intervenciones.map((i) => [`intervenciones:${i.id}`, t('Intervención: {nombre}', { nombre: i.nombre })]),
     ];
     const conVinculo = opcVinculo.length > 1 && (!esVacuna || r.vinculo);
     const [tablaV, idV] = (vinculo || '').split(':');
     const destino = vinculo && buscarRegistro(tablaV, idV);
 
     formularioModal({
-      titulo: reg ? `Editar ${reg.nombre}` : esVacuna ? 'Agregar vacuna' : destino ? `Agregar medicación para ${destino.nombre}` : 'Agregar medicación',
-      subtitulo: 'Con "cada cuánto" la próxima dosis se cuenta desde la última aplicación y te avisamos por correo.',
+      titulo: reg ? t('Editar {nombre}', { nombre: reg.nombre }) : esVacuna ? t('Agregar vacuna') : destino ? t('Agregar medicación para {nombre}', { nombre: destino.nombre }) : t('Agregar medicación'),
+      subtitulo: t('Con "cada cuánto" la próxima dosis se cuenta desde la última aplicación y te avisamos por correo.'),
       campos: [
-        { nombre: 'tipo', etiqueta: 'Tipo', tipo: 'select', opciones: [['antiparasitario', 'Antiparasitario'], ['vacuna', 'Vacuna'], ['tratamiento', 'Tratamiento'], ['otro', 'Otro']] },
-        { nombre: 'nombre', etiqueta: esVacuna ? 'Vacuna' : 'Medicamento', requerido: true, placeholder: esVacuna ? 'Ej.: Antirrábica, Quíntuple' : r.vinculo ? 'Ej.: Amoxicilina, Meloxicam' : 'Ej.: Bravecto, Pipeta', attrs: 'maxlength="160"' },
-        { nombre: 'dosis', etiqueta: 'Dosis', ancho: 'completo', placeholder: 'Ej.: 1 comprimido', attrs: 'maxlength="120"' },
-        { nombre: 'frecuencia_valor', etiqueta: 'Cada cuánto (cantidad)', tipo: 'number', attrs: 'min="1" max="999" step="1" inputmode="numeric"' },
-        { nombre: 'frecuencia_unidad', etiqueta: 'Unidad', tipo: 'select', opciones: OPC_UNIDAD },
+        { nombre: 'tipo', etiqueta: t('Tipo'), tipo: 'select', opciones: [['antiparasitario', t('Antiparasitario')], ['vacuna', t('Vacuna')], ['tratamiento', t('Tratamiento')], ['otro', t('Otro')]] },
+        { nombre: 'nombre', etiqueta: esVacuna ? t('Vacuna') : t('Medicamento'), requerido: true, placeholder: esVacuna ? t('Ej.: Antirrábica, Quíntuple') : r.vinculo ? t('Ej.: Amoxicilina, Meloxicam') : t('Ej.: Bravecto, Pipeta'), attrs: 'maxlength="160"' },
+        { nombre: 'dosis', etiqueta: t('Dosis'), ancho: 'completo', placeholder: t('Ej.: 1 comprimido'), attrs: 'maxlength="120"' },
+        { nombre: 'frecuencia_valor', etiqueta: t('Cada cuánto (cantidad)'), tipo: 'number', attrs: 'min="1" max="999" step="1" inputmode="numeric"' },
+        { nombre: 'frecuencia_unidad', etiqueta: t('Unidad'), tipo: 'select', opciones: OPC_UNIDAD },
         {
-          nombre: 'fecha_aplicacion', etiqueta: 'Última aplicación', tipo: 'date', requerido: true, attrs: `max="${Fechas.hoyISO()}"`,
-          ayuda: `Desde acá se cuenta la próxima dosis. <button type="button" class="font-medium text-primary underline underline-offset-2" data-ahora>Poner ahora</button>`,
+          nombre: 'fecha_aplicacion', etiqueta: t('Última aplicación'), tipo: 'date', requerido: true, attrs: `max="${Fechas.hoyISO()}"`,
+          ayuda: `${t('Desde acá se cuenta la próxima dosis.')} <button type="button" class="font-medium text-primary underline underline-offset-2" data-ahora>${t('Poner ahora')}</button>`,
         },
-        { nombre: 'hora_aplicacion', etiqueta: 'Hora de la última aplicación', tipo: 'time' },
-        { nombre: 'proxima_fecha', etiqueta: 'Próxima dosis', tipo: 'date', ancho: 'completo', ayuda: AYUDA_PROXIMA },
+        { nombre: 'hora_aplicacion', etiqueta: t('Hora de la última aplicación'), tipo: 'time' },
+        { nombre: 'proxima_fecha', etiqueta: t('Próxima dosis'), tipo: 'date', ancho: 'completo', ayuda: AYUDA_PROXIMA },
         ...(conVinculo
-          ? [{ nombre: 'vinculo', etiqueta: 'Asociada a', tipo: 'select', ancho: 'completo', opciones: opcVinculo, ayuda: 'La enfermedad o intervención para la que se indicó.' }]
+          ? [{ nombre: 'vinculo', etiqueta: t('Asociada a'), tipo: 'select', ancho: 'completo', opciones: opcVinculo, ayuda: t('La enfermedad o intervención para la que se indicó.') }]
           : []),
-        { nombre: 'notas', etiqueta: 'Notas', tipo: 'textarea', ancho: 'completo' },
+        { nombre: 'notas', etiqueta: t('Notas'), tipo: 'textarea', ancho: 'completo' },
       ],
       valores: r,
       alMontar(form) {
@@ -628,8 +627,8 @@
           if (porHoras) {
             e.proxima_fecha.value = p ? p.fecha : '';
             ayudaProxima.textContent = p
-              ? `${fechaYHora(p.fecha, p.hora)}: se cuenta desde la última aplicación y te avisamos por correo a esa hora.`
-              : 'Completá la fecha y la hora de la última aplicación: la próxima dosis se cuenta desde ahí.';
+              ? t('{fecha}: se cuenta desde la última aplicación y te avisamos por correo a esa hora.', { fecha: fechaYHora(p.fecha, p.hora) })
+              : t('Completá la fecha y la hora de la última aplicación: la próxima dosis se cuenta desde ahí.');
             return;
           }
           ayudaProxima.textContent = AYUDA_PROXIMA;
@@ -649,9 +648,9 @@
       },
       alEnviar(d) {
         if (!d.frecuencia_valor) d.frecuencia_unidad = '';
-        if (d.frecuencia_valor && !d.frecuencia_unidad) throw new Error('Elegí la unidad de "cada cuánto" (horas, días, semanas, meses o años).');
+        if (d.frecuencia_valor && !d.frecuencia_unidad) throw new Error(t('Elegí la unidad de "cada cuánto" (horas, días, semanas, meses o años).'));
         if (d.frecuencia_valor && Fechas.esPorHoras(d.frecuencia_unidad)) {
-          if (!d.hora_aplicacion) throw new Error('Completá la hora de la última aplicación: la próxima dosis se cuenta desde ahí.');
+          if (!d.hora_aplicacion) throw new Error(t('Completá la hora de la última aplicación: la próxima dosis se cuenta desde ahí.'));
           d.proxima_fecha = ''; // la calcula el servidor desde la última aplicación
         } else {
           d.hora_aplicacion = '';
@@ -663,8 +662,8 @@
           delete d.vinculo;
         }
         return reg
-          ? guardar(`/api/medicaciones/${reg.id}`, 'PUT', d, 'Medicación actualizada.')
-          : guardar(`/api/mascotas/${id}/medicaciones`, 'POST', d, d.tipo === 'vacuna' ? 'Vacuna agregada al carnet.' : 'Medicación agregada.');
+          ? guardar(`/api/medicaciones/${reg.id}`, 'PUT', d, t('Medicación actualizada.'))
+          : guardar(`/api/mascotas/${id}/medicaciones`, 'POST', d, d.tipo === 'vacuna' ? t('Vacuna agregada al carnet.') : t('Medicación agregada.'));
       },
     });
   }
@@ -679,76 +678,76 @@
       opciones: {
         ancho: true,
         extra: `<div class="flex flex-col gap-3 pt-4 border-t border-borde">
-          <div><p class="rotulo">Medicación</p><p class="ayuda mt-1">${ayuda}</p></div>
+          <div><p class="rotulo">${t('Medicación')}</p><p class="ayuda mt-1">${ayuda}</p></div>
           <div data-meds></div>
         </div>`,
         alMontar: (form) =>
-          UI.editorMedicaciones(form.querySelector('[data-meds]'), lista, { nueva: { tipo: 'tratamiento' }, anidado: true, placeholder: 'Ej.: Amoxicilina, Meloxicam' }),
+          UI.editorMedicaciones(form.querySelector('[data-meds]'), lista, { nueva: { tipo: 'tratamiento' }, anidado: true, placeholder: t('Ej.: Amoxicilina, Meloxicam') }),
       },
       cuerpo(d) {
         const problema = UI.validarMedicaciones(lista);
         if (problema) throw new Error(problema);
         return { ...d, medicaciones: UI.medicacionesParaEnviar(lista) };
       },
-      mensaje: (m) => (lista.length ? `${m.slice(0, -1)} con ${plural(lista.length, 'medicación', 'medicaciones')}.` : m),
+      mensaje: (m) => (lista.length ? `${m} ${plural(lista.length, 'Con {n} medicación.', 'Con {n} medicaciones.')}` : m),
     };
   }
 
   function formEnfermedad(reg) {
-    const meds = conMedicaciones(reg, 'Lo que le indicaron para esta enfermedad: podés cargar más de una, o ninguna.');
+    const meds = conMedicaciones(reg, t('Lo que le indicaron para esta enfermedad: podés cargar más de una, o ninguna.'));
     formularioModal({
       ...meds.opciones,
-      titulo: reg ? `Editar ${reg.nombre}` : 'Agregar diagnóstico',
+      titulo: reg ? t('Editar {nombre}', { nombre: reg.nombre }) : t('Agregar diagnóstico'),
       campos: [
-        { nombre: 'nombre', etiqueta: 'Enfermedad', requerido: true, ancho: 'completo', placeholder: 'Ej.: Otitis, Dermatitis', attrs: 'maxlength="160"' },
-        { nombre: 'fecha_diagnostico', etiqueta: 'Fecha de diagnóstico', tipo: 'date', attrs: `max="${Fechas.hoyISO()}"` },
-        { nombre: 'estado', etiqueta: 'Estado', tipo: 'select', opciones: [['activa', 'Activa'], ['cronica', 'Crónica'], ['tratada', 'Tratada']] },
-        { nombre: 'notas', etiqueta: 'Notas', tipo: 'textarea', ancho: 'completo', placeholder: 'Síntomas, tratamiento, indicaciones...' },
+        { nombre: 'nombre', etiqueta: t('Enfermedad'), requerido: true, ancho: 'completo', placeholder: t('Ej.: Otitis, Dermatitis'), attrs: 'maxlength="160"' },
+        { nombre: 'fecha_diagnostico', etiqueta: t('Fecha de diagnóstico'), tipo: 'date', attrs: `max="${Fechas.hoyISO()}"` },
+        { nombre: 'estado', etiqueta: t('Estado'), tipo: 'select', opciones: [['activa', t('Activa')], ['cronica', t('Crónica')], ['tratada', t('Tratada')]] },
+        { nombre: 'notas', etiqueta: t('Notas'), tipo: 'textarea', ancho: 'completo', placeholder: t('Síntomas, tratamiento, indicaciones...') },
       ],
       valores: reg || { estado: 'activa', fecha_diagnostico: Fechas.hoyISO() },
       alEnviar: (d) =>
         reg
-          ? guardar(`/api/enfermedades/${reg.id}`, 'PUT', d, 'Diagnóstico actualizado.')
-          : guardar(`/api/mascotas/${id}/enfermedades`, 'POST', meds.cuerpo(d), meds.mensaje('Diagnóstico agregado.')),
+          ? guardar(`/api/enfermedades/${reg.id}`, 'PUT', d, t('Diagnóstico actualizado.'))
+          : guardar(`/api/mascotas/${id}/enfermedades`, 'POST', meds.cuerpo(d), meds.mensaje(t('Diagnóstico agregado.'))),
     });
   }
 
   function formIntervencion(reg) {
-    const meds = conMedicaciones(reg, 'Lo que le indicaron por la intervención (analgésico, antibiótico...): podés cargar más de una, o ninguna.');
+    const meds = conMedicaciones(reg, t('Lo que le indicaron por la intervención (analgésico, antibiótico...): podés cargar más de una, o ninguna.'));
     formularioModal({
       ...meds.opciones,
-      titulo: reg ? `Editar ${reg.nombre}` : 'Agregar intervención',
+      titulo: reg ? t('Editar {nombre}', { nombre: reg.nombre }) : t('Agregar intervención'),
       campos: [
-        { nombre: 'tipo', etiqueta: 'Tipo', tipo: 'select', opciones: [['castracion', 'Castración'], ['cirugia', 'Cirugía'], ['otro', 'Otra']] },
-        { nombre: 'nombre', etiqueta: 'Intervención', requerido: true, placeholder: 'Ej.: Castración, extracción dental', attrs: 'maxlength="160"' },
-        { nombre: 'fecha', etiqueta: 'Fecha', tipo: 'date', attrs: `max="${Fechas.hoyISO()}"`, ayuda: 'Si no la sabés, dejala vacía.' },
-        { nombre: 'notas', etiqueta: 'Notas', tipo: 'textarea', ancho: 'completo', placeholder: 'Evolución, indicaciones, complicaciones...' },
+        { nombre: 'tipo', etiqueta: t('Tipo'), tipo: 'select', opciones: [['castracion', t('Castración')], ['cirugia', t('Cirugía')], ['otro', t('Otra')]] },
+        { nombre: 'nombre', etiqueta: t('Intervención'), requerido: true, placeholder: t('Ej.: Castración, extracción dental'), attrs: 'maxlength="160"' },
+        { nombre: 'fecha', etiqueta: t('Fecha'), tipo: 'date', attrs: `max="${Fechas.hoyISO()}"`, ayuda: t('Si no la sabés, dejala vacía.') },
+        { nombre: 'notas', etiqueta: t('Notas'), tipo: 'textarea', ancho: 'completo', placeholder: t('Evolución, indicaciones, complicaciones...') },
       ],
-      valores: reg || { tipo: 'castracion', nombre: 'Castración' },
+      valores: reg || { tipo: 'castracion', nombre: t('Castración') },
       alMontar(form) {
         // Sugerir el nombre según el tipo, sin pisar lo que se escribió
         const e = form.elements;
         e.tipo.addEventListener('change', () => {
-          if (!e.nombre.value || e.nombre.value === 'Castración') e.nombre.value = e.tipo.value === 'castracion' ? 'Castración' : '';
+          if (!e.nombre.value || e.nombre.value === t('Castración')) e.nombre.value = e.tipo.value === 'castracion' ? t('Castración') : '';
         });
         if (meds.opciones.alMontar) meds.opciones.alMontar(form);
       },
       alEnviar: (d) =>
         reg
-          ? guardar(`/api/intervenciones/${reg.id}`, 'PUT', d, 'Intervención actualizada.')
-          : guardar(`/api/mascotas/${id}/intervenciones`, 'POST', meds.cuerpo(d), meds.mensaje('Intervención agregada.')),
+          ? guardar(`/api/intervenciones/${reg.id}`, 'PUT', d, t('Intervención actualizada.'))
+          : guardar(`/api/mascotas/${id}/intervenciones`, 'POST', meds.cuerpo(d), meds.mensaje(t('Intervención agregada.'))),
     });
   }
 
   function formPeso() {
     formularioModal({
-      titulo: 'Registrar peso',
+      titulo: t('Registrar peso'),
       campos: [
-        { nombre: 'peso_kg', etiqueta: 'Peso (kg)', tipo: 'number', requerido: true, attrs: 'min="0.01" max="999" step="0.01" inputmode="decimal"' },
-        { nombre: 'fecha', etiqueta: 'Fecha', tipo: 'date', requerido: true, attrs: `max="${Fechas.hoyISO()}"` },
+        { nombre: 'peso_kg', etiqueta: t('Peso (kg)'), tipo: 'number', requerido: true, attrs: 'min="0.01" max="999" step="0.01" inputmode="decimal"' },
+        { nombre: 'fecha', etiqueta: t('Fecha'), tipo: 'date', requerido: true, attrs: `max="${Fechas.hoyISO()}"` },
       ],
       valores: { fecha: Fechas.hoyISO() },
-      alEnviar: (d) => guardar(`/api/mascotas/${id}/pesos`, 'POST', d, 'Peso registrado.'),
+      alEnviar: (d) => guardar(`/api/mascotas/${id}/pesos`, 'POST', d, t('Peso registrado.')),
     });
   }
 
@@ -765,8 +764,8 @@
   // Un link de sólo lectura que se abre sin cuenta: el carnet de vacunación o la ficha completa
   // (routes/compartir.js). Hay como mucho uno activo por alcance; dejar de compartir lo corta.
   const ALCANCES_COMPARTIR = [
-    { id: 'carnet', titulo: 'Carnet de vacunación', icono: 'vaccines', texto: 'Vacunas, vencimientos y el carnet escaneado. Para la guardería, la peluquería, un viaje o una adopción.' },
-    { id: 'ficha', titulo: 'Ficha completa', icono: 'description', texto: 'Además: medicación, enfermedades, cirugías, peso y observaciones. Para otro veterinario o quien la cuide.' },
+    { id: 'carnet', titulo: t('Carnet de vacunación'), icono: 'vaccines', texto: t('Vacunas, vencimientos y el carnet escaneado. Para la guardería, la peluquería, un viaje o una adopción.') },
+    { id: 'ficha', titulo: t('Ficha completa'), icono: 'description', texto: t('Además: medicación, enfermedades, cirugías, peso y observaciones. Para otro veterinario o quien la cuide.') },
   ];
 
   async function bajarQR(link) {
@@ -789,7 +788,7 @@
       g.fillText(link.titulo, 500, 1030, 920);
       g.fillStyle = '#3e4944';
       g.font = '32px Inter, system-ui, sans-serif';
-      g.fillText('Escaneá el código para verlo · Mi Fauna', 500, 1090, 920);
+      g.fillText(t('Escaneá el código para verlo · Mi Fauna'), 500, 1090, 920);
       const blob = await new Promise((listo) => c.toBlob(listo, 'image/png'));
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -810,7 +809,7 @@
       input.select(); // sin permiso de portapapeles: queda seleccionado para copiarlo a mano
       document.execCommand('copy');
     }
-    avisar('Link copiado.');
+    avisar(t('Link copiado.'));
   }
 
   // El dueño ve todo; un cuidador (alguien de la familia) puede cargar datos pero no dar de baja,
@@ -823,16 +822,16 @@
   async function abrirFamilia() {
     const m = F.mascota;
     const modal = UI.abrirModal({
-      titulo: `Familia de ${m.nombre}`,
+      titulo: t('Familia de {nombre}', { nombre: m.nombre }),
       subtitulo: esDueno()
-        ? 'Sumá a quienes también la cuidan: ven su ficha, cargan datos y registran las dosis. Así nadie se la da dos veces.'
-        : 'Estas personas también cuidan a esta mascota.',
+        ? t('Sumá a quienes también la cuidan: ven su ficha, cargan datos y registran las dosis. Así nadie se la da dos veces.')
+        : t('Estas personas también cuidan a esta mascota.'),
       cuerpo: '<div data-panel-familia></div>',
     });
     const raiz = modal.cuerpo.querySelector('[data-panel-familia]');
 
     async function refrescar(datos) {
-      raiz.innerHTML = cargando('Buscando...');
+      raiz.innerHTML = cargando(t('Buscando...'));
       let info = datos;
       try {
         if (!info) info = await api(`/api/mascotas/${id}/cuidadores`);
@@ -845,21 +844,21 @@
         .map((c) => {
           const soyYo = c.email === yo;
           const quitar = info.es_dueno || soyYo
-            ? `<button type="button" class="btn btn-fantasma btn-sm" data-quitar="${c.id}" data-yo="${soyYo ? 1 : ''}">${icono(soyYo ? 'logout' : 'person_remove')}${soyYo ? 'Salir' : 'Quitar'}</button>`
+            ? `<button type="button" class="btn btn-fantasma btn-sm" data-quitar="${c.id}" data-yo="${soyYo ? 1 : ''}">${icono(soyYo ? 'logout' : 'person_remove')}${soyYo ? t('Salir') : t('Quitar')}</button>`
             : '';
           return `<li class="flex items-center justify-between gap-3 py-2.5 border-b border-borde">
-            <span class="min-w-0"><span class="block font-medium break-words">${esc(c.nombre || c.email)}${soyYo ? ' (vos)' : ''}</span>
-            <span class="block text-body-sm text-on-surface-variant break-all">${c.nombre ? esc(c.email) + ' · ' : ''}${c.ya_entro ? 'Ya la puede ver' : 'Todavía no entró a Mi Fauna'}</span></span>${quitar}</li>`;
+            <span class="min-w-0"><span class="block font-medium break-words">${esc(c.nombre || c.email)}${soyYo ? ` (${t('vos')})` : ''}</span>
+            <span class="block text-body-sm text-on-surface-variant break-all">${c.nombre ? esc(c.email) + ' · ' : ''}${c.ya_entro ? t('Ya la puede ver') : t('Todavía no entró a Mi Fauna')}</span></span>${quitar}</li>`;
         })
         .join('');
       raiz.innerHTML = `
-        ${filas ? `<ul class="mb-4">${filas}</ul>` : '<p class="text-body-md text-on-surface-variant mb-4">Todavía no sumaste a nadie.</p>'}
+        ${filas ? `<ul class="mb-4">${filas}</ul>` : '<p class="text-body-md text-on-surface-variant mb-4">' + t('Todavía no sumaste a nadie.') + '</p>'}
         ${info.es_dueno ? `<form class="flex flex-col sm:flex-row gap-2" data-sumar novalidate>
-          <div class="campo flex-1"><label for="fam-email">Correo de su cuenta de Google</label>
+          <div class="campo flex-1"><label for="fam-email">${t('Correo de su cuenta de Google')}</label>
           <input id="fam-email" name="email" type="email" required autocomplete="off" placeholder="nombre@gmail.com" class="entrada"></div>
-          <button type="submit" class="btn btn-primario sm:self-end">${icono('person_add')}Sumar</button>
+          <button type="submit" class="btn btn-primario sm:self-end">${icono('person_add')}${t('Sumar')}</button>
         </form>
-        <p class="text-body-sm text-on-surface-variant mt-3">Le llega un correo de invitación. Entra con Google usando ese correo y ya ve la mascota en su lista.</p>` : ''}`;
+        <p class="text-body-sm text-on-surface-variant mt-3">${t('Le llega un correo de invitación. Entra con Google usando ese correo y ya ve la mascota en su lista.')}</p>` : ''}`;
       const form = raiz.querySelector('[data-sumar]');
       if (form) {
         form.addEventListener('submit', async (e) => {
@@ -868,7 +867,7 @@
           boton.disabled = true;
           try {
             const r = await api(`/api/mascotas/${id}/cuidadores`, { metodo: 'POST', cuerpo: { email: form.email.value } });
-            avisar(r.invitacion === 'enviada' ? 'Listo. Le mandamos un correo de invitación.' : 'Listo. Ya puede entrar con Google con ese correo.');
+            avisar(r.invitacion === 'enviada' ? t('Listo. Le mandamos un correo de invitación.') : t('Listo. Ya puede entrar con Google con ese correo.'));
             refrescar({ es_dueno: true, cuidadores: r.cuidadores });
           } catch (err) {
             avisar(err.message, 'error');
@@ -886,7 +885,7 @@
           }
           try {
             await api(`/api/cuidadores/${b.dataset.quitar}`, { metodo: 'DELETE' });
-            avisar('Listo. Ya no la puede ver.');
+            avisar(t('Listo. Ya no la puede ver.'));
             refrescar();
           } catch (err) {
             avisar(err.message, 'error');
@@ -910,9 +909,9 @@
         idCuidador = fila.id;
       }
       const ok = await confirmar({
-        titulo: `Dejar de cuidar a ${esc(m.nombre)}`,
-        texto: 'Deja de aparecer en tu lista. Sus datos no cambian y su dueño te puede volver a sumar.',
-        aceptar: 'Dejar de cuidarla',
+        titulo: t('Dejar de cuidar a {nombre}', { nombre: esc(m.nombre) }),
+        texto: t('Deja de aparecer en tu lista. Sus datos no cambian y su dueño te puede volver a sumar.'),
+        aceptar: t('Dejar de cuidarla'),
         peligro: true,
       });
       if (!ok) return;
@@ -928,12 +927,12 @@
     let alcance = alcanceInicial;
     let links = [];
     const modal = UI.abrirModal({
-      titulo: `Compartir a ${m.nombre}`,
-      subtitulo: 'Quien tenga el link o escanee el QR lo ve sin cuenta y sin poder cambiar nada. Siempre muestra lo último que cargaste.',
+      titulo: t('Compartir a {nombre}', { nombre: m.nombre }),
+      subtitulo: t('Quien tenga el link o escanee el QR lo ve sin cuenta y sin poder cambiar nada. Siempre muestra lo último que cargaste.'),
       cuerpo: '<div data-panel-compartir></div>',
     });
     const raiz = modal.cuerpo.querySelector('[data-panel-compartir]');
-    raiz.innerHTML = cargando('Buscando tus links...');
+    raiz.innerHTML = cargando(t('Buscando tus links...'));
     try {
       links = await api(`/api/mascotas/${id}/compartidos`);
     } catch (e) {
@@ -946,33 +945,33 @@
     function resultado(l) {
       const textoWhatsapp = encodeURIComponent(`${l.titulo}: ${l.url}`);
       return `<div class="flex flex-col sm:flex-row gap-5 items-center sm:items-start">
-        <div class="w-44 h-44 shrink-0 rounded-xl bg-white p-2 border border-borde [&>svg]:w-full [&>svg]:h-full" role="img" aria-label="Código QR del link">${l.qr}</div>
+        <div class="w-44 h-44 shrink-0 rounded-xl bg-white p-2 border border-borde [&>svg]:w-full [&>svg]:h-full" role="img" aria-label="${t('Código QR del link')}">${l.qr}</div>
         <div class="flex flex-col gap-3 w-full min-w-0">
           <div class="campo">
-            <label for="link-compartido">Link</label>
+            <label for="link-compartido">${t('Link')}</label>
             <div class="flex gap-2">
               <input id="link-compartido" class="entrada flex-1 min-w-0" readonly value="${esc(l.url)}">
-              <button type="button" class="btn btn-secundario shrink-0" data-copiar>${icono('content_copy')}Copiar</button>
+              <button type="button" class="btn btn-secundario shrink-0" data-copiar>${icono('content_copy')}${t('Copiar')}</button>
             </div>
           </div>
           <div class="flex flex-wrap gap-2">
             <a class="btn btn-primario btn-sm" href="https://wa.me/?text=${textoWhatsapp}" target="_blank" rel="noopener noreferrer">${icono('chat')}WhatsApp</a>
-            ${navigator.share ? `<button type="button" class="btn btn-secundario btn-sm" data-nativo>${icono('ios_share')}Compartir</button>` : ''}
-            <button type="button" class="btn btn-secundario btn-sm" data-bajar-qr>${icono('qr_code_2')}Descargar QR</button>
-            <a class="btn btn-fantasma btn-sm" href="${esc(l.url)}" target="_blank" rel="noopener">${icono('open_in_new')}Ver</a>
+            ${navigator.share ? `<button type="button" class="btn btn-secundario btn-sm" data-nativo>${icono('ios_share')}${t('Compartir')}</button>` : ''}
+            <button type="button" class="btn btn-secundario btn-sm" data-bajar-qr>${icono('qr_code_2')}${t('Descargar QR')}</button>
+            <a class="btn btn-fantasma btn-sm" href="${esc(l.url)}" target="_blank" rel="noopener">${icono('open_in_new')}${t('Ver')}</a>
           </div>
-          <p class="text-body-sm text-on-surface-variant">${l.vistas ? `Lo abrieron ${plural(l.vistas, 'vez', 'veces')}` : 'Todavía nadie lo abrió'} · creado el ${fecha(l.creado_en)}</p>
-          <button type="button" class="btn btn-fantasma btn-sm self-start text-error" data-cortar>${icono('link_off')}Dejar de compartir</button>
+          <p class="text-body-sm text-on-surface-variant">${l.vistas ? plural(l.vistas, 'Lo abrieron {n} vez', 'Lo abrieron {n} veces') : t('Todavía nadie lo abrió')} · ${t('creado el {fecha}', { fecha: fecha(l.creado_en) })}</p>
+          <button type="button" class="btn btn-fantasma btn-sm self-start text-error" data-cortar>${icono('link_off')}${t('Dejar de compartir')}</button>
         </div>
       </div>`;
     }
 
     function pintarPanel() {
       const l = actual();
-      raiz.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2" role="radiogroup" aria-label="Qué compartir">${ALCANCES_COMPARTIR.map(
+      raiz.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2" role="radiogroup" aria-label="${t('Qué compartir')}">${ALCANCES_COMPARTIR.map(
         (a) => `<button type="button" role="radio" aria-checked="${a.id === alcance}" data-alcance="${a.id}"
             class="text-left p-3 rounded-xl border foco ${a.id === alcance ? 'border-primary bg-primary/10' : 'border-borde hover:bg-surface-container-low'}">
-            <span class="flex items-center gap-2 text-label-md flex-wrap">${icono(a.icono, 'text-primary', 20)}${a.titulo}${links.some((x) => x.alcance === a.id) ? insignia('Compartido', 'ok') : ''}</span>
+            <span class="flex items-center gap-2 text-label-md flex-wrap">${icono(a.icono, 'text-primary', 20)}${a.titulo}${links.some((x) => x.alcance === a.id) ? insignia(t('Compartido'), 'ok') : ''}</span>
             <span class="block text-body-sm text-on-surface-variant mt-1">${a.texto}</span>
           </button>`
       ).join('')}</div>
@@ -980,8 +979,8 @@
         l
           ? resultado(l)
           : `<div class="flex flex-col items-start gap-3">
-              <p class="text-body-md text-on-surface-variant">Todavía no compartiste ${alcance === 'ficha' ? 'la ficha completa' : 'el carnet de vacunación'}.</p>
-              <button type="button" class="btn btn-primario" data-crear>${icono('qr_code_2')}Crear link y QR</button>
+              <p class="text-body-md text-on-surface-variant">${alcance === 'ficha' ? t('Todavía no compartiste la ficha completa.') : t('Todavía no compartiste el carnet de vacunación.')}</p>
+              <button type="button" class="btn btn-primario" data-crear>${icono('qr_code_2')}${t('Crear link y QR')}</button>
             </div>`
       }</div>`;
     }
@@ -1007,15 +1006,15 @@
           await bajarQR(l);
         } else if ('cortar' in b.dataset) {
           const ok = await confirmar({
-            titulo: 'Dejar de compartir',
-            texto: 'El link y el QR dejan de funcionar al instante, también para quien ya los tenga. Si después volvés a compartir, se crea uno nuevo.',
-            aceptar: 'Dejar de compartir',
+            titulo: t('Dejar de compartir'),
+            texto: t('El link y el QR dejan de funcionar al instante, también para quien ya los tenga. Si después volvés a compartir, se crea uno nuevo.'),
+            aceptar: t('Dejar de compartir'),
             peligro: true,
           });
           if (!ok) return;
           await api(`/api/compartidos/${l.id}`, { metodo: 'DELETE' });
           links = links.filter((x) => x.id !== l.id);
-          avisar('Listo: ese link ya no funciona.');
+          avisar(t('Listo: ese link ya no funciona.'));
           pintarPanel();
         }
       } catch (err) {
@@ -1027,21 +1026,26 @@
   }
 
   // ------------------------------------------------------------ acciones
-  const NOMBRE_TABLA = { medicaciones: 'esta medicación', enfermedades: 'este diagnóstico', intervenciones: 'esta intervención', pesos: 'este registro de peso' };
+  const PREGUNTA_BORRAR = {
+    medicaciones: '¿Querés eliminar esta medicación? Deja de mostrarse, pero queda guardada en la base.',
+    enfermedades: '¿Querés eliminar este diagnóstico? Deja de mostrarse, pero queda guardado en la base.',
+    intervenciones: '¿Querés eliminar esta intervención? Deja de mostrarse, pero queda guardada en la base.',
+    pesos: '¿Querés eliminar este registro de peso? Deja de mostrarse, pero queda guardado en la base.',
+  };
 
   async function borrarRegistro(tabla, rid) {
     const asociadas = COL_VINCULO[tabla] ? medicacionesDe(tabla, Number(rid)).length : 0;
     const ok = await confirmar({
-      titulo: 'Eliminar registro',
-      texto: `¿Querés eliminar ${NOMBRE_TABLA[tabla]}? Deja de mostrarse, pero queda guardado en la base.${
-        asociadas ? ` ${asociadas === 1 ? 'Su medicación sigue activa' : `Sus ${asociadas} medicaciones siguen activas`} en Medicación: si ya no la toma, eliminala aparte.` : ''
+      titulo: t('Eliminar registro'),
+      texto: `${t(PREGUNTA_BORRAR[tabla])}${
+        asociadas ? ` ${plural(asociadas, 'Su medicación sigue activa en Medicación: si ya no la toma, eliminala aparte.', 'Sus {n} medicaciones siguen activas en Medicación: si ya no las toma, eliminalas aparte.')}` : ''
       }`,
-      aceptar: 'Eliminar',
+      aceptar: t('Eliminar'),
       peligro: true,
     });
     if (!ok) return;
     try {
-      await guardar(`/api/${tabla}/${rid}`, 'DELETE', undefined, 'Registro eliminado.');
+      await guardar(`/api/${tabla}/${rid}`, 'DELETE', undefined, t('Registro eliminado.'));
     } catch (e) {
       avisar(e.message, 'error');
     }
@@ -1049,11 +1053,11 @@
 
   function menuNuevo(boton) {
     abrirMenu(boton, [
-      { texto: 'Medicación o antiparasitario', icono: 'medication', accion: () => formMedicacion(null) },
-      { texto: 'Vacuna', icono: 'vaccines', accion: () => formMedicacion(null, 'vacuna') },
-      { texto: 'Enfermedad', icono: 'stethoscope', accion: () => formEnfermedad(null) },
-      { texto: 'Intervención', icono: 'surgical', accion: () => formIntervencion(null) },
-      { texto: 'Peso', icono: 'monitor_weight', accion: formPeso },
+      { texto: t('Medicación o antiparasitario'), icono: 'medication', accion: () => formMedicacion(null) },
+      { texto: t('Vacuna'), icono: 'vaccines', accion: () => formMedicacion(null, 'vacuna') },
+      { texto: t('Enfermedad'), icono: 'stethoscope', accion: () => formEnfermedad(null) },
+      { texto: t('Intervención'), icono: 'surgical', accion: () => formIntervencion(null) },
+      { texto: t('Peso'), icono: 'monitor_weight', accion: formPeso },
     ]);
   }
 
@@ -1062,12 +1066,12 @@
     const opciones = [];
     if (m.foto_url) {
       opciones.push({
-        texto: 'Quitar foto',
+        texto: t('Quitar foto'),
         icono: 'hide_image',
         accion: async () => {
-          if (!(await confirmar({ titulo: 'Quitar foto', texto: `¿Querés quitar la foto de ${esc(m.nombre)}?`, aceptar: 'Quitar' }))) return;
+          if (!(await confirmar({ titulo: t('Quitar foto'), texto: t('¿Querés quitar la foto de {nombre}?', { nombre: esc(m.nombre) }), aceptar: t('Quitar') }))) return;
           try {
-            await guardar(`/api/mascotas/${id}/foto`, 'DELETE', undefined, 'Foto quitada.');
+            await guardar(`/api/mascotas/${id}/foto`, 'DELETE', undefined, t('Foto quitada.'));
           } catch (e) {
             avisar(e.message, 'error');
           }
@@ -1076,35 +1080,35 @@
       opciones.push('-');
     }
     if (!esDueno()) {
-      opciones.push({ texto: 'Dejar de cuidarla', icono: 'logout', peligro: true, accion: salirDeFamilia });
+      opciones.push({ texto: t('Dejar de cuidarla'), icono: 'logout', peligro: true, accion: salirDeFamilia });
     } else if (deBaja()) {
       opciones.push({
-        texto: 'Reactivar',
+        texto: t('Reactivar'),
         icono: 'unarchive',
         accion: async () => {
           try {
-            await guardar(`/api/mascotas/${id}/reactivar`, 'POST', undefined, `${m.nombre} está activa de nuevo.`);
+            await guardar(`/api/mascotas/${id}/reactivar`, 'POST', undefined, t('{nombre} está activa de nuevo.', { nombre: m.nombre }));
           } catch (e) {
             avisar(e.message, 'error');
           }
         },
       });
     } else {
-      opciones.push({ texto: 'Registrar deceso', icono: 'local_florist', accion: formDeceso });
+      opciones.push({ texto: t('Registrar deceso'), icono: 'local_florist', accion: formDeceso });
       opciones.push({
-        texto: 'Dar de baja',
+        texto: t('Dar de baja'),
         icono: 'archive',
         peligro: true,
         accion: async () => {
           const ok = await confirmar({
-            titulo: `Dar de baja a ${esc(m.nombre)}`,
-            texto: 'Deja de aparecer en el dashboard y no se mandan más avisos. Todo su historial se conserva y la podés reactivar cuando quieras.',
-            aceptar: 'Dar de baja',
+            titulo: t('Dar de baja a {nombre}', { nombre: esc(m.nombre) }),
+            texto: t('Deja de aparecer en el dashboard y no se mandan más avisos. Todo su historial se conserva y la podés reactivar cuando quieras.'),
+            aceptar: t('Dar de baja'),
             peligro: true,
           });
           if (!ok) return;
           try {
-            await guardar(`/api/mascotas/${id}`, 'DELETE', undefined, `${m.nombre} quedó dada de baja.`);
+            await guardar(`/api/mascotas/${id}`, 'DELETE', undefined, t('{nombre} quedó dada de baja.', { nombre: m.nombre }));
           } catch (e) {
             avisar(e.message, 'error');
           }
@@ -1116,12 +1120,12 @@
 
   function formDeceso() {
     formularioModal({
-      titulo: `Registrar el deceso de ${F.mascota.nombre}`,
-      subtitulo: 'Lo sentimos mucho. La ficha queda guardada con todo su historial y no se mandan más avisos.',
-      campos: [{ nombre: 'fecha_deceso', etiqueta: 'Fecha', tipo: 'date', requerido: true, ancho: 'completo', attrs: `max="${Fechas.hoyISO()}"` }],
+      titulo: t('Registrar el deceso de {nombre}', { nombre: F.mascota.nombre }),
+      subtitulo: t('Lo sentimos mucho. La ficha queda guardada con todo su historial y no se mandan más avisos.'),
+      campos: [{ nombre: 'fecha_deceso', etiqueta: t('Fecha'), tipo: 'date', requerido: true, ancho: 'completo', attrs: `max="${Fechas.hoyISO()}"` }],
       valores: { fecha_deceso: Fechas.hoyISO() },
-      enviar: 'Registrar',
-      alEnviar: (d) => guardar(`/api/mascotas/${id}`, 'PUT', d, 'Deceso registrado.'),
+      enviar: t('Registrar'),
+      alEnviar: (d) => guardar(`/api/mascotas/${id}`, 'PUT', d, t('Deceso registrado.')),
     });
   }
 
@@ -1129,7 +1133,7 @@
     const archivo = input.files[0];
     input.value = '';
     if (!archivo) return;
-    avisar('Subiendo archivo...', 'info');
+    avisar(t('Subiendo archivo...'), 'info');
     try {
       await api(url, { metodo: 'POST', archivo });
       avisar(mensaje);
@@ -1185,14 +1189,14 @@
       borrarRegistro(tabla, rid);
     } else if (d.borrarCarnet) {
       const ok = await confirmar({
-        titulo: 'Quitar carnet',
-        texto: 'El archivo deja de mostrarse en la ficha (queda guardado en el servidor).',
-        aceptar: 'Quitar',
+        titulo: t('Quitar carnet'),
+        texto: t('El archivo deja de mostrarse en la ficha (queda guardado en el servidor).'),
+        aceptar: t('Quitar'),
         peligro: true,
       });
       if (ok) {
         try {
-          await guardar(`/api/carnets/${d.borrarCarnet}`, 'DELETE', undefined, 'Carnet quitado.');
+          await guardar(`/api/carnets/${d.borrarCarnet}`, 'DELETE', undefined, t('Carnet quitado.'));
         } catch (err) {
           avisar(err.message, 'error');
         }
@@ -1216,8 +1220,8 @@
   });
 
   contenido.addEventListener('change', (e) => {
-    if (e.target.matches('[data-subir-foto]')) subirArchivo(e.target, `/api/mascotas/${id}/foto`, 'Foto actualizada.');
-    if (e.target.matches('[data-subir-carnet]')) subirArchivo(e.target, `/api/mascotas/${id}/carnets`, 'Carnet subido.');
+    if (e.target.matches('[data-subir-foto]')) subirArchivo(e.target, `/api/mascotas/${id}/foto`, t('Foto actualizada.'));
+    if (e.target.matches('[data-subir-carnet]')) subirArchivo(e.target, `/api/mascotas/${id}/carnets`, t('Carnet subido.'));
   });
 
   // ------------------------------------------------------------ arranque
@@ -1228,7 +1232,7 @@
     }
     const usuario = await UI.iniciarPagina('historial');
     if (!usuario) return;
-    contenido.innerHTML = cargando('Cargando la ficha...');
+    contenido.innerHTML = cargando(t('Cargando la ficha...'));
     await cargar();
   })();
 })();

@@ -8,7 +8,7 @@
     <meta name="referrer" content="no-referrer" />
     <link rel="icon" href="/icono.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <title>Ficha compartida · Mi Fauna</title>
+    <title data-t-titulo>Ficha compartida · Mi Fauna</title>
     <!-- Vista previa al compartir el link: el título lo completa el servidor con el nombre de la mascota -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Mi Fauna" />
@@ -29,6 +29,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block" rel="stylesheet" />
+    <script src="/js/idiomas.js"></script>
     <script src="/js/tailwind-3.4.17.js"></script>
     <script src="/js/tw-config.js"></script>
     <link rel="stylesheet" href="/css/tema.css" />
@@ -38,12 +39,12 @@
       <div class="max-w-3xl mx-auto h-14 px-4 flex items-center justify-between gap-3">
         <a href="/" class="flex items-center gap-2 no-underline">
           <span class="w-8 h-8 rounded-lg grid place-items-center bg-primary text-on-primary">
-            <span class="material-symbols-outlined" style="font-size: 18px" aria-hidden="true">pets</span>
+            <span translate="no" class="material-symbols-outlined" style="font-size: 18px" aria-hidden="true">pets</span>
           </span>
           <span class="text-headline-md">Mi Fauna</span>
         </a>
         <div class="flex items-center gap-1">
-          <button type="button" class="btn btn-secundario btn-sm" data-imprimir hidden><span class="material-symbols-outlined" aria-hidden="true">print</span>Imprimir</button>
+          <button type="button" class="btn btn-secundario btn-sm" data-imprimir hidden><span translate="no" class="material-symbols-outlined" aria-hidden="true">print</span><span data-t>Imprimir</span></button>
           <button type="button" class="btn btn-fantasma btn-icono" data-tema></button>
         </div>
       </div>

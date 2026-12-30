@@ -63,14 +63,14 @@ router.post('/push/prueba', async (req, res, next) => {
     const antes = ultimaPrueba.get(req.user.id) || 0;
     const espera = Math.ceil((antes + 60000 - Date.now()) / 1000);
     if (espera > 0) {
-      const e = new Error(`Esperá ${espera} segundos para mandar otra prueba.`);
+      const e = errorValidacion('Esperá {n} segundos para mandar otra prueba.', { n: espera });
       e.status = 429;
       throw e;
     }
     ultimaPrueba.set(req.user.id, Date.now());
     const enviados = await push.enviarA([req.user.id], {
       title: 'Mi Fauna',
-      body: 'Así te van a llegar los avisos de las dosis.',
+      body: req.t('Así te van a llegar los avisos de las dosis.'),
       tag: 'prueba',
     });
     res.json({ enviados });

@@ -5,6 +5,7 @@ const { enviar } = require('./mailer');
 const push = require('./push');
 const { explicarError } = require('../db/errores');
 const { describirFrecuencia } = require('./fechas');
+const { traducir, normalizarIdioma, fechaCorta } = require('./idiomas');
 const { ahoraEn, preferencias, debeAvisar, tocaDosisPorHora, tocaRecordatorioAlta } = require('./avisos');
 
 // Avisos por correo. Cada usuario elige correo, hora y anticipación (services/avisos.js).
@@ -26,7 +27,10 @@ const porDefecto = () => ({
 });
 const hoyLocal = (momento = new Date()) => ahoraEn(config.notificaciones.tz, momento).fecha;
 
-const COLUMNAS_USUARIO = 'id, email, nombre, estado, aviso_activo, aviso_email, aviso_hora, aviso_dias, aviso_ultimo';
+const COLUMNAS_USUARIO = 'id, email, nombre, estado, aviso_activo, aviso_email, aviso_hora, aviso_dias, aviso_ultimo, idioma';
+// Los correos salen en el idioma que la persona eligió en la app (usuarios.idioma; NULL = español).
+const idiomaDe = (u) => normalizarIdioma(u && u.idioma) || 'es';
+const TIPOS = { antiparasitario: 'Antiparasitario', vacuna: 'Vacuna', tratamiento: 'Tratamiento', otro: 'Otro' };
 
 async function cargarUsuario(id) {
   const [r] = await pool.query(`SELECT ${COLUMNAS_USUARIO} FROM usuarios WHERE id = ?`, [id]);
@@ -59,7 +63,7 @@ async function horariasPendientes(ahora, usuarioId = null) {
   const [rows] = await pool.query(
     `SELECT md.id, md.nombre, md.tipo, md.proxima_fecha, md.proxima_hora, md.dosis,
             md.frecuencia_valor, md.frecuencia_unidad, m.id AS mascota_id, m.nombre AS mascota,
-            u.id AS usuario_id, u.email, u.nombre AS usuario, u.aviso_activo, u.aviso_email
+            u.id AS usuario_id, u.email, u.nombre AS usuario, u.aviso_activo, u.aviso_email, u.idioma
      FROM medicaciones md
      JOIN mascotas m ON m.id = md.mascota_id
      JOIN usuarios u ON u.id = m.usuario_id
@@ -84,68 +88,68 @@ function esc(s) {
   );
 }
 
-function fechaLatina(iso) {
-  const [y, m, d] = String(iso).slice(0, 10).split('-');
-  return `${d}/${m}/${y}`;
+function anticipacion(dias, t) {
+  if (dias === 0) return t('el mismo día');
+  return dias === 1 ? t('1 día antes') : t('{n} días antes', { n: dias });
 }
 
-function anticipacion(dias) {
-  if (dias === 0) return 'el mismo día';
-  return dias === 1 ? '1 día antes' : `${dias} días antes`;
-}
-
-function tablaDosis(items) {
+function tablaDosis(items, idioma = 'es') {
+  const t = (s, v) => traducir(idioma, s, v);
   const celda = 'padding:10px 12px;border-bottom:1px solid #deebe7;font-size:14px;color:#131e1c';
   const titulo = 'padding:10px 12px;font-size:11px;color:#3e4944;text-transform:uppercase';
   const filas = items
     .map((i) => {
-      const frec = describirFrecuencia(i.frecuencia_valor, i.frecuencia_unidad);
+      const frec = describirFrecuencia(i.frecuencia_valor, i.frecuencia_unidad, idioma);
+      const tipo = TIPOS[i.tipo] ? t(TIPOS[i.tipo]) : i.tipo;
       return `<tr>
         <td style="${celda}"><a href="${config.baseUrl}/historial.html?id=${i.mascota_id}" style="color:#006b54;font-weight:600;text-decoration:none">${esc(i.mascota)}</a></td>
-        <td style="${celda}">${esc(i.nombre)}<br><span style="color:#3e4944;font-size:12px">${esc(i.tipo)}${frec ? ` · ${frec}` : ''}</span></td>
-        <td style="${celda};white-space:nowrap">${fechaLatina(i.proxima_fecha)}${i.proxima_hora ? ` ${esc(i.proxima_hora)}` : ''}</td>
+        <td style="${celda}">${esc(i.nombre)}<br><span style="color:#3e4944;font-size:12px">${esc(tipo)}${frec ? ` · ${frec}` : ''}</span></td>
+        <td style="${celda};white-space:nowrap">${fechaCorta(idioma, i.proxima_fecha)}${i.proxima_hora ? ` ${esc(i.proxima_hora)}` : ''}</td>
         <td style="${celda}">${esc(i.dosis) || '-'}</td>
       </tr>`;
     })
     .join('');
   return `<table style="width:100%;border-collapse:collapse">
     <thead><tr style="text-align:left;background:#eaf6f3">
-      <th style="${titulo}">Mascota</th><th style="${titulo}">Medicación</th><th style="${titulo}">Fecha</th><th style="${titulo}">Dosis</th>
+      <th style="${titulo}">${t('Mascota')}</th><th style="${titulo}">${t('Medicación')}</th><th style="${titulo}">${t('Fecha')}</th><th style="${titulo}">${t('Dosis')}</th>
     </tr></thead>
     <tbody>${filas}</tbody>
   </table>`;
 }
 
-function construirHtml(nombre, items, { prueba = false, pref = null, porHora = false } = {}) {
+function construirHtml(nombre, items, { prueba = false, pref = null, porHora = false, idioma = 'es' } = {}) {
+  const t = (s, v) => traducir(idioma, s, v);
+  const hola = t('Hola {nombre},', { nombre: esc(nombre) });
   let cuerpo;
   if (prueba) {
-    cuerpo = `<h2 style="margin:6px 0 4px;color:#131e1c;font-size:20px">Así te van a llegar los avisos</h2>
-      <p style="margin:0 0 18px;color:#3e4944;font-size:14px">Hola ${esc(nombre)}, este es un correo de prueba.
-      Tus avisos llegan a esta dirección a las <strong>${esc(pref.hora)} hs</strong>, ${anticipacion(pref.dias)} de cada dosis.
-      La medicación que se da cada tantas horas avisa aparte, a la hora de cada dosis.</p>
+    cuerpo = `<h2 style="margin:6px 0 4px;color:#131e1c;font-size:20px">${t('Así te van a llegar los avisos')}</h2>
+      <p style="margin:0 0 18px;color:#3e4944;font-size:14px">${hola} ${t('este es un correo de prueba.')}
+      ${t('Tus avisos llegan a esta dirección a las {hora}, {cuando} de cada dosis.', { hora: `<strong>${esc(pref.hora)}${idioma === 'es' ? ' hs' : ''}</strong>`, cuando: anticipacion(pref.dias, t) })}
+      ${t('La medicación que se da cada tantas horas avisa aparte, a la hora de cada dosis.')}</p>
       ${
         items.length
-          ? `<p style="margin:0 0 12px;color:#3e4944;font-size:14px">Estas son las dosis que entran hoy en ese plazo:</p>${tablaDosis(items)}`
-          : '<p style="margin:0;color:#3e4944;font-size:14px">Por ahora no tenés dosis dentro de ese plazo.</p>'
+          ? `<p style="margin:0 0 12px;color:#3e4944;font-size:14px">${t('Estas son las dosis que entran hoy en ese plazo:')}</p>${tablaDosis(items, idioma)}`
+          : `<p style="margin:0;color:#3e4944;font-size:14px">${t('Por ahora no tenés dosis dentro de ese plazo.')}</p>`
       }`;
   } else if (porHora) {
-    cuerpo = `<h2 style="margin:6px 0 4px;color:#131e1c;font-size:20px">Es hora de la dosis</h2>
-      <p style="margin:0 0 18px;color:#3e4944;font-size:14px">Hola ${esc(nombre)}, ya es hora de ${items.length === 1 ? 'esta dosis' : 'estas dosis'}:</p>
-      ${tablaDosis(items)}
-      <p style="margin:20px 0 0;color:#6e7a74;font-size:12px">Cuando la apliques, registrala en la ficha con "Registrar dosis" y la hora: la próxima se cuenta desde ahí.</p>`;
+    cuerpo = `<h2 style="margin:6px 0 4px;color:#131e1c;font-size:20px">${t('Es hora de la dosis')}</h2>
+      <p style="margin:0 0 18px;color:#3e4944;font-size:14px">${hola} ${items.length === 1 ? t('ya es hora de esta dosis:') : t('ya es hora de estas dosis:')}</p>
+      ${tablaDosis(items, idioma)}
+      <p style="margin:20px 0 0;color:#6e7a74;font-size:12px">${t('Cuando la apliques, registrala en la ficha con "Registrar dosis" y la hora: la próxima se cuenta desde ahí.')}</p>`;
   } else {
-    cuerpo = `<h2 style="margin:6px 0 4px;color:#131e1c;font-size:20px">Recordatorio de medicación</h2>
-      <p style="margin:0 0 18px;color:#3e4944;font-size:14px">Hola ${esc(nombre)}, estas dosis están por vencer:</p>
-      ${tablaDosis(items)}
-      <p style="margin:20px 0 0;color:#6e7a74;font-size:12px">Cuando la apliques, registrala en la ficha con "Registrar dosis" y se programa la próxima sola.</p>`;
+    cuerpo = `<h2 style="margin:6px 0 4px;color:#131e1c;font-size:20px">${t('Recordatorio de medicación')}</h2>
+      <p style="margin:0 0 18px;color:#3e4944;font-size:14px">${hola} ${t('estas dosis están por vencer:')}</p>
+      ${tablaDosis(items, idioma)}
+      <p style="margin:20px 0 0;color:#6e7a74;font-size:12px">${t('Cuando la apliques, registrala en la ficha con "Registrar dosis" y se programa la próxima sola.')}</p>`;
   }
   return `
   <div style="font-family:Inter,Segoe UI,Arial,sans-serif;max-width:600px;margin:auto;background:#f0fcf8;padding:24px">
     <div style="background:#ffffff;border-radius:12px;padding:24px">
       <p style="margin:0;color:#006b54;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase">Mi Fauna</p>
       ${cuerpo}
-      <p style="margin:20px 0 0;color:#6e7a74;font-size:12px">Podés cambiar el correo, la hora o apagar los avisos desde la app, en
-      <a href="${config.baseUrl}/app.html" style="color:#006b54">Recordatorios &gt; Configurar avisos</a>.</p>
+      <p style="margin:20px 0 0;color:#6e7a74;font-size:12px">${t('Podés cambiar el correo, la hora o apagar los avisos desde la app, en {lugar}.', {
+        lugar: `<a href="${config.baseUrl}/app.html" style="color:#006b54">${t('Recordatorios')} &gt; ${t('Configurar avisos')}</a>`,
+      })}</p>
     </div>
   </div>`;
 }
@@ -155,10 +159,11 @@ async function avisarA(u, hoy) {
   const pref = preferencias(u, porDefecto());
   const items = await pendientesDe(u.id, hoy, pref.dias);
   if (!items.length) return { avisos: 0, destino: pref.destino };
+  const idioma = idiomaDe(u);
   await enviar({
     to: pref.destino,
-    subject: `Recordatorio de medicación (${items.length})`,
-    html: construirHtml(u.nombre || u.email, items),
+    subject: `${traducir(idioma, 'Recordatorio de medicación')} (${items.length})`,
+    html: construirHtml(u.nombre || u.email, items, { idioma }),
   });
   await push.avisarDosis(items); // y al celular del dueño y de su familia
   const ids = items.map((i) => i.id);
@@ -171,10 +176,14 @@ async function avisarA(u, hoy) {
 async function avisarHorarias(grupo) {
   const pref = preferencias(grupo.usuario, porDefecto());
   const { items } = grupo;
+  const idioma = idiomaDe(grupo.usuario);
+  const t = (s, v) => traducir(idioma, s, v);
   await enviar({
     to: pref.destino,
-    subject: items.length === 1 ? `Es hora de la dosis: ${items[0].nombre} (${items[0].mascota})` : `Es hora de ${items.length} dosis`,
-    html: construirHtml(grupo.usuario.usuario || grupo.usuario.email, items, { porHora: true }),
+    subject: items.length === 1
+      ? t('Es hora de la dosis: {nombre} ({mascota})', { nombre: items[0].nombre, mascota: items[0].mascota })
+      : t('Es hora de {n} dosis', { n: items.length }),
+    html: construirHtml(grupo.usuario.usuario || grupo.usuario.email, items, { porHora: true, idioma }),
   });
   await push.avisarDosis(items, { porHora: true });
   const ids = items.map((i) => i.id);
@@ -198,7 +207,7 @@ async function recordarAltas(ahora, momento) {
     const falla = fallas.get(u.id);
     if (falla && momento.getTime() - falla < REINTENTO_MS) continue;
     try {
-      await enviar({ to: pref.destino, subject: 'Te falta un paso para que Mi Fauna te avise', html: htmlRecordatorioAlta(u) });
+      await enviar({ to: pref.destino, subject: traducir(idiomaDe(u), 'Te falta un paso para que Mi Fauna te avise'), html: htmlRecordatorioAlta(u) });
       await pool.query('UPDATE usuarios SET recordatorio_alta = ? WHERE id = ?', [ahora.fecha, u.id]);
       fallas.delete(u.id);
       enviados++;
@@ -213,16 +222,17 @@ async function recordarAltas(ahora, momento) {
 
 function htmlRecordatorioAlta(u) {
   const nombre = esc((u.nombre || '').split(' ')[0] || '');
+  const t = (s, v) => traducir(idiomaDe(u), s, v);
   const p = 'margin:0 0 14px;color:#3e4944;font-size:14px;line-height:1.6';
   return `
   <div style="font-family:Inter,Segoe UI,Arial,sans-serif;max-width:600px;margin:auto;background:#f0fcf8;padding:24px">
     <div style="background:#ffffff;border-radius:12px;padding:24px">
       <p style="margin:0;color:#006b54;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase">Mi Fauna</p>
-      <h2 style="margin:6px 0 12px;color:#131e1c;font-size:20px">Hola${nombre ? ` ${nombre}` : ''}, todavía no cargaste a tu mascota</h2>
-      <p style="${p}">Te lleva un par de minutos: su nombre, su medicación o sus vacunas y cada cuánto van. Con eso calculamos solas las próximas dosis y te avisamos antes de cada una.</p>
-      <p style="${p}">Si alguien de tu familia ya la cargó, pedile que te sume desde la ficha de la mascota, en <strong>Familia</strong>, con este correo: ${esc(u.email)}.</p>
-      <p style="margin:0"><a href="${config.baseUrl}/app.html" style="display:inline-block;background:#006b54;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600">Cargar a mi mascota</a></p>
-      <p style="margin:20px 0 0;color:#6e7a74;font-size:12px">Es el único recordatorio de este tipo. Podés apagar los avisos desde la app, en Recordatorios &gt; Configurar avisos.</p>
+      <h2 style="margin:6px 0 12px;color:#131e1c;font-size:20px">${nombre ? t('Hola {nombre}, todavía no cargaste a tu mascota', { nombre }) : t('Hola, todavía no cargaste a tu mascota')}</h2>
+      <p style="${p}">${t('Te lleva un par de minutos: su nombre, su medicación o sus vacunas y cada cuánto van. Con eso calculamos solas las próximas dosis y te avisamos antes de cada una.')}</p>
+      <p style="${p}">${t('Si alguien de tu familia ya la cargó, pedile que te sume desde la ficha de la mascota, en <strong>Familia</strong>, con este correo: {correo}.', { correo: esc(u.email) })}</p>
+      <p style="margin:0"><a href="${config.baseUrl}/app.html" style="display:inline-block;background:#006b54;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600">${t('Cargar a mi mascota')}</a></p>
+      <p style="margin:20px 0 0;color:#6e7a74;font-size:12px">${t('Es el único recordatorio de este tipo. Podés apagar los avisos desde la app, en Recordatorios &gt; Configurar avisos.')}</p>
     </div>
   </div>`;
 }
@@ -298,10 +308,11 @@ async function enviarPrueba(usuarioId) {
   const u = await cargarUsuario(usuarioId);
   const pref = preferencias(u, porDefecto());
   const items = await pendientesDe(u.id, hoyLocal(), pref.dias);
+  const idioma = idiomaDe(u);
   await enviar({
     to: pref.destino,
-    subject: 'Prueba de avisos - Mi Fauna',
-    html: construirHtml(u.nombre || u.email, items, { prueba: true, pref }),
+    subject: traducir(idioma, 'Prueba de avisos - Mi Fauna'),
+    html: construirHtml(u.nombre || u.email, items, { prueba: true, pref, idioma }),
   });
   return { destino: pref.destino, dosis: items.length, simulado: !config.mail.configurado };
 }

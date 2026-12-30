@@ -47,11 +47,13 @@ publico.get('/c/:token', async (req, res, next) => {
     let html = versionar(await fs.promises.readFile(PAGINA, 'utf8'), version());
     const c = await linkActivo(req.params.token).catch(() => null); // con la base caída, título genérico
     if (c) {
-      const titulo = escHtml(`${tituloCompartido(c.alcance, c.nombre)} · Mi Fauna`);
+      // En el idioma de quien abre el link (su navegador o la cookie): WhatsApp pide la página sin
+      // cookie, así que la vista previa sale según el Accept-Language de WhatsApp.
+      const titulo = escHtml(`${tituloCompartido(c.alcance, c.nombre, req.idioma)} · Mi Fauna`);
       // Reemplazo con función: con un texto, un "$'" o "$&" en el nombre de la mascota se
       // interpretaría como patrón de replace y desarmaría la página.
       html = html
-        .replace(/<title>[^<]*<\/title>/, () => `<title>${titulo}</title>`)
+        .replace(/<title[^>]*>[^<]*<\/title>/, () => `<title>${titulo}</title>`) // ya va traducido
         .replace(/(<meta property="og:title" content=")[^"]*/, (_, antes) => antes + titulo);
     }
     res.set(PRIVADO).type('html').send(html);
@@ -67,7 +69,7 @@ publico.get('/api/compartido/:token', async (req, res, next) => {
     const [[mascota]] = await pool.query('SELECT * FROM mascotas WHERE id = ?', [c.mascota_id]);
     const ficha = await datosFicha(pool, mascota.id);
     await pool.query('UPDATE compartidos SET vistas = vistas + 1, ultima_vista = NOW() WHERE id = ?', [c.id]);
-    res.set(PRIVADO).json(armarCompartido(c.alcance, { mascota, ...ficha }, req.params.token));
+    res.set(PRIVADO).json(armarCompartido(c.alcance, { mascota, ...ficha }, req.params.token, req.idioma));
   } catch (e) {
     next(e);
   }
@@ -109,12 +111,12 @@ publico.get('/api/compartido/:token/carnets/:id', async (req, res, next) => {
 const privado = express.Router();
 privado.use(requireAuth);
 
-async function paraElDueno(c, nombre) {
+async function paraElDueno(c, nombre, idioma) {
   const url = urlPublica(config.baseUrl, c.token);
   return {
     id: c.id,
     alcance: c.alcance,
-    titulo: tituloCompartido(c.alcance, nombre),
+    titulo: tituloCompartido(c.alcance, nombre, idioma),
     url,
     // siempre oscuro sobre blanco: se escanea mejor (igual que el QR de "Abrir en el celular")
     qr: await QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#131e1cff', light: '#ffffffff' } }),
@@ -140,7 +142,7 @@ const activosDe = (mascotaId) =>
 privado.get('/mascotas/:id/compartidos', async (req, res, next) => {
   try {
     const m = await cargarMascota(req);
-    res.json(await Promise.all((await activosDe(m.id)).map((c) => paraElDueno(c, m.nombre))));
+    res.json(await Promise.all((await activosDe(m.id)).map((c) => paraElDueno(c, m.nombre, req.idioma))));
   } catch (e) {
     next(e);
   }
@@ -154,11 +156,11 @@ privado.post('/mascotas/:id/compartidos', async (req, res, next) => {
     const alcance = req.body && req.body.alcance;
     if (!ALCANCES[alcance]) throw errorValidacion('Elegí qué compartir: el carnet de vacunación o la ficha completa.');
     const existente = (await activosDe(m.id)).find((c) => c.alcance === alcance);
-    if (existente) return res.json(await paraElDueno(existente, m.nombre));
+    if (existente) return res.json(await paraElDueno(existente, m.nombre, req.idioma));
     const token = nuevoToken();
     const [r] = await pool.query('INSERT INTO compartidos (mascota_id, token, alcance) VALUES (?, ?, ?)', [m.id, token, alcance]);
     const [[nuevo]] = await pool.query('SELECT * FROM compartidos WHERE id = ?', [r.insertId]);
-    res.status(201).json(await paraElDueno(nuevo, m.nombre));
+    res.status(201).json(await paraElDueno(nuevo, m.nombre, req.idioma));
   } catch (e) {
     next(e);
   }

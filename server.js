@@ -11,6 +11,8 @@ const { direccionesRed } = require('./lib/red');
 
 const app = express();
 app.disable('x-powered-by');
+// Idioma del pedido (lib/idioma.js): req.idioma y req.t, para los mensajes, correos y el asistente.
+app.use(require('./lib/idioma').idioma);
 // En producción corre detrás de un proxy inverso (nginx + Cloudflare): que respete
 // X-Forwarded-* (protocolo e IP real). En local, sin proxy, no cambia nada.
 app.set('trust proxy', 1);
@@ -31,6 +33,8 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.get('/app', (req, res) => res.redirect('/app.html'));
 // La misma lógica de fechas del servidor, para que el front calcule la próxima dosis igual.
 app.get('/js/fechas.js', (req, res) => res.sendFile(path.join(__dirname, 'services', 'fechas.js')));
+// Los textos en cada idioma: los mismos para el servidor y para el navegador (window.Idiomas).
+app.get('/js/idiomas.js', (req, res) => res.sendFile(path.join(__dirname, 'services', 'idiomas.js')));
 
 // 2) Estado del sistema y links compartidos de una mascota (/c/:token y /api/compartido/...),
 //    también sin sesión: quien abre un link compartido no tiene cuenta.
@@ -69,8 +73,9 @@ app.use('/api', require('./routes/red'));
 app.use('/api', require('./routes/cuidadores')); // familia: otras cuentas que cuidan una mascota
 app.use('/api', require('./routes/push')); // notificaciones al celular (services/push.js)
 app.use('/api', compartir.privado); // el dueño crea y corta sus links
+app.use('/api', require('./routes/idioma')); // el idioma elegido, guardado en la cuenta
 app.use('/api', require('./routes/admin')); // /api/admin/*: sólo administradores
-app.use('/api', (req, res) => res.status(404).json({ error: 'Ruta no encontrada' }));
+app.use('/api', (req, res) => res.status(404).json({ error: req.t('Ruta no encontrada') }));
 
 // 5) Errores (base caída -> 503 con explicación, nunca un volcado de stack)
 app.use(require('./middleware/errores'));
