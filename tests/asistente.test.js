@@ -59,3 +59,28 @@ test('pregunta incomprensible => resumen no entendido', () => {
   assert.equal(r.intencion, 'resumen');
   assert.equal(r.entendida, false);
 });
+
+test('entiende las preguntas en inglés (las sugerencias y los ejemplos de "help")', () => {
+  assert.equal(intencion('How many pets do I have?'), 'resumen');
+  assert.equal(intencion('How much do they weigh?'), 'peso');
+  assert.equal(intencion('What medication is due soon?'), 'proximas');
+  assert.equal(intencion('Which doses are overdue?'), 'atrasadas');
+  assert.equal(intencion('How often do they take their medication?'), 'frecuencia');
+  assert.equal(intencion('Doses given per month'), 'historial');
+  assert.equal(intencion('Vaccines / vaccination card'), 'vacunas');
+  assert.equal(intencion('Upcoming parasite control'), 'antiparasitarios');
+  assert.equal(intencion('What conditions do they have?'), 'enfermedades');
+  assert.equal(intencion('What do they eat?'), 'alimento');
+  assert.equal(intencion('How old are they?'), 'edad');
+  assert.equal(intencion('help'), 'ayuda');
+  assert.equal(detectar('Is Rocky neutered?', MASCOTAS).intencion, 'intervenciones');
+  assert.equal(detectar('How much does Rocky weigh?', MASCOTAS).mascota.id, 1);
+  assert.equal(detectar('Tell me about Michi', MASCOTAS).intencion, 'ficha');
+});
+
+test('las claves en inglés no se disparan con palabras en español', () => {
+  // "due" sería el comienzo de "dueño" y "card" el de "cardiopatía": no son claves.
+  assert.equal(intencion('¿Quién es el dueño?'), 'resumen');
+  assert.equal(intencion('¿Tiene cardiopatía?'), 'resumen');
+  assert.equal(intencion('¿Qué medicación toca pronto?'), 'proximas');
+});

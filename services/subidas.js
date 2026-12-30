@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const multer = require('multer');
+const { traducir } = require('./idiomas');
 const config = require('../config');
 
 fs.mkdirSync(config.uploads.dir, { recursive: true });
@@ -25,9 +26,11 @@ const FIRMAS = {
   'application/pdf': (b) => b.subarray(0, 5).toString('ascii') === '%PDF-',
 };
 
-function errorSubida(mensaje) {
-  const e = new Error(mensaje);
+function errorSubida(mensaje, vars) {
+  const e = new Error(traducir('es', mensaje, vars));
   e.status = 400;
+  e.plantilla = mensaje; // lib/idioma.js lo traduce al idioma del pedido
+  e.vars = vars;
   return e;
 }
 
@@ -41,7 +44,7 @@ function crearSubida(tipos, descripcion) {
     limits: { fileSize: config.uploads.maxMb * 1024 * 1024, files: 1, fields: 5 },
     fileFilter: (req, file, cb) => {
       if (tipos.includes(file.mimetype)) return cb(null, true);
-      return cb(errorSubida(`Formato no permitido. Usá ${descripcion}.`));
+      return cb(errorSubida('Formato no permitido. Usá {formatos}.', { formatos: descripcion }));
     },
   }).single('archivo');
 }

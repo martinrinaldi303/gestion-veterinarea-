@@ -7,7 +7,7 @@ const router = express.Router();
 router.post('/asistente', requireAuth, async (req, res, next) => {
   try {
     const pregunta = String(req.body.pregunta || '').slice(0, 500);
-    res.json(await responder(req.user.id, pregunta));
+    res.json(await responder(req.user.id, pregunta, req.idioma));
   } catch (e) {
     next(e);
   }

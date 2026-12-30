@@ -18,6 +18,15 @@
     meses: ['mes', 'meses'],
     anios: ['año', 'años'],
   };
+  const NOMBRES_UNIDAD_EN = {
+    horas: ['hour', 'hours'],
+    dias: ['day', 'days'],
+    semanas: ['week', 'weeks'],
+    meses: ['month', 'months'],
+    anios: ['year', 'years'],
+  };
+  // En el navegador, el idioma de la página (services/idiomas.js lo pone en <html lang>).
+  const idiomaPorDefecto = () => (typeof document !== 'undefined' && document.documentElement.lang === 'en' ? 'en' : 'es');
 
   const RE_FECHA = /^\d{4}-\d{2}-\d{2}$/;
   const RE_HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -116,9 +125,13 @@
   }
 
   // "cada mes", "cada 3 meses", "cada día"...
-  function describirFrecuencia(valor, unidad) {
+  function describirFrecuencia(valor, unidad, idioma = idiomaPorDefecto()) {
     const n = Number(valor);
     if (!Number.isInteger(n) || n <= 0 || !NOMBRES_UNIDAD[unidad]) return null;
+    if (idioma === 'en') {
+      const [s, p] = NOMBRES_UNIDAD_EN[unidad];
+      return n === 1 ? `every ${s}` : `every ${n} ${p}`;
+    }
     const [sing, plur] = NOMBRES_UNIDAD[unidad];
     return n === 1 ? `cada ${sing}` : `cada ${n} ${plur}`;
   }

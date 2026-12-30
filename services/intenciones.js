@@ -13,30 +13,73 @@ function normalizar(texto) {
 // En orden de prioridad: gana la primera que coincide.
 // Clave de UNA palabra => coincide por inicio de palabra ("enferm" con "enfermedades";
 // "edad" ya NO coincide dentro de "enfermedades"). Clave con espacios => frase.
+// Cada intención tiene sus claves en español y después en inglés (la app es bilingüe y se entiende
+// cualquiera de los dos, elija el idioma que elija). Una clave en inglés no puede ser el comienzo de
+// una palabra común en español: por eso no están "due" (dueño), "card" (cardiopatía), "fat" (fatiga) ni "all" (allí).
 const INTENCIONES = [
-  ['ayuda', ['ayuda', 'que puedo preguntar', 'que sabes', 'ejemplos', 'comandos']],
-  ['frecuencia', ['cada cuanto', 'cada cuantos', 'cada cuantas', 'frecuencia', 'seguido', 'cuantas veces']],
-  ['atrasadas', ['atrasad', 'vencid', 'olvid', 'se paso', 'se pasaron', 'sin aplicar']],
-  ['historial', ['historial', 'aplicad', 'por mes', 'mensual', 'ultimos meses']],
-  ['vacunas', ['vacun', 'carnet', 'antirrabic', 'rabia']],
-  ['antiparasitarios', ['antiparasit', 'desparasit', 'pipeta', 'pulga', 'garrapata', 'parasit']],
+  [
+    'ayuda',
+    ['ayuda', 'que puedo preguntar', 'que sabes', 'ejemplos', 'comandos',
+      'help', 'what can i ask', 'what do you know', 'examples', 'command'],
+  ],
+  [
+    'frecuencia',
+    ['cada cuanto', 'cada cuantos', 'cada cuantas', 'frecuencia', 'seguido', 'cuantas veces',
+      'how often', 'frequen', 'often', 'how many times', 'interval'],
+  ],
+  [
+    'atrasadas',
+    ['atrasad', 'vencid', 'olvid', 'se paso', 'se pasaron', 'sin aplicar',
+      'overdue', 'missed', 'forgot', 'behind', 'past due', 'not given', 'expired'],
+  ],
+  [
+    'historial',
+    ['historial', 'aplicad', 'por mes', 'mensual', 'ultimos meses',
+      'histor', 'given', 'per month', 'monthly', 'last months', 'past months'],
+  ],
+  ['vacunas', ['vacun', 'carnet', 'antirrabic', 'rabia', 'vaccin', 'shot', 'rabies']],
+  [
+    'antiparasitarios',
+    ['antiparasit', 'desparasit', 'pipeta', 'pulga', 'garrapata', 'parasit', 'deworm', 'worm', 'flea', 'tick'],
+  ],
   [
     'proximas',
     [
       'proxim', 'toca', 'tocan', 'cuando toca', 'cuando le toca', 'cuando hay que', 'cuando tiene que',
       'pendiente', 'recordatorio', 'medicacion', 'medicament', 'remedio', 'dosis', 'tratamiento',
       'agenda', 'pastilla', 'toma', 'toman',
+      'next', 'upcoming', 'coming up', 'due soon', 'is due', 'are due', 'due date', 'pending', 'remind',
+      'medic', 'dose', 'treatment', 'schedule', 'pill', 'tablet',
     ],
   ],
-  ['peso', ['peso', 'pesa', 'pesan', 'kilo', 'kg', 'gordo', 'flaco', 'engord', 'adelgaz']],
-  ['enfermedades', ['enferm', 'patolog', 'diagnost', 'sintoma', 'salud']],
-  ['intervenciones', ['castra', 'cirug', 'operac', 'operad', 'interven', 'quirurg', 'esteriliz']],
-  ['alimento', ['aliment', 'comida', 'come', 'comen', 'dieta', 'balancead']],
-  ['edad', ['edad', 'anos', 'cumple', 'naci', 'viej', 'joven']],
-  ['bajas', ['fallec', 'muri', 'deceso', 'baja', 'bajas']],
+  [
+    'peso',
+    ['peso', 'pesa', 'pesan', 'kilo', 'kg', 'gordo', 'flaco', 'engord', 'adelgaz',
+      'weigh', 'pound', 'lbs', 'heavy', 'overweight', 'thin', 'skinny'],
+  ],
+  [
+    'enfermedades',
+    ['enferm', 'patolog', 'diagnost', 'sintoma', 'salud', 'alerg',
+      'disease', 'illness', 'ill', 'sick', 'condition', 'diagnos', 'symptom', 'health', 'patholog', 'allerg'],
+  ],
+  [
+    'intervenciones',
+    ['castra', 'cirug', 'operac', 'operad', 'interven', 'quirurg', 'esteriliz',
+      'neuter', 'spay', 'surger', 'surgic', 'operat', 'procedure', 'sterili'],
+  ],
+  [
+    'alimento',
+    ['aliment', 'comida', 'come', 'comen', 'dieta', 'balancead', 'food', 'diet', 'eat', 'feed', 'kibble'],
+  ],
+  ['edad', ['edad', 'anos', 'cumple', 'naci', 'viej', 'joven', 'age', 'old', 'birthday', 'born', 'young']],
+  [
+    'bajas',
+    ['fallec', 'muri', 'deceso', 'baja', 'bajas', 'passed away', 'pass away', 'died', 'dead', 'death', 'deceased'],
+  ],
   [
     'resumen',
-    ['cuant', 'cantidad', 'total', 'lista', 'listado', 'mascota', 'tengo', 'tipo', 'animal', 'resumen', 'todas'],
+    ['cuant', 'cantidad', 'total', 'lista', 'listado', 'mascota', 'tengo', 'tipo', 'animal', 'resumen', 'todas',
+      'how many', 'count', 'list', 'pet', 'have', 'kind', 'summary', 'overview'],
   ],
 ].map(([nombre, claves]) => [nombre, claves.map(normalizar)]);
 

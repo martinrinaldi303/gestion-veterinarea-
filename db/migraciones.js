@@ -13,6 +13,7 @@ const COLUMNAS = [
   { tabla: 'usuarios', columna: 'aviso_dias', definicion: 'INT NULL AFTER aviso_hora' },
   { tabla: 'usuarios', columna: 'aviso_ultimo', definicion: 'DATE NULL AFTER aviso_dias' },
   { tabla: 'usuarios', columna: 'recordatorio_alta', definicion: 'DATE NULL AFTER aviso_ultimo' },
+  { tabla: 'usuarios', columna: 'idioma', definicion: 'CHAR(2) NULL AFTER recordatorio_alta' },
   { tabla: 'mascotas', columna: 'foto', definicion: 'VARCHAR(255) NULL AFTER tipo_alimento' },
   { tabla: 'medicaciones', columna: 'frecuencia_valor', definicion: 'INT NULL AFTER dosis' },
   { tabla: 'medicaciones', columna: 'frecuencia_unidad', definicion: 'VARCHAR(10) NULL AFTER frecuencia_valor' },

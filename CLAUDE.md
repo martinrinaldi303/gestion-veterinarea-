@@ -5,7 +5,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Gestión Veterinaria es una app web para que un dueño gestione la salud y la medicación de sus
 mascotas: **Node.js (Express, CommonJS) + MySQL + Google OAuth**, frontend HTML/JS sin build,
 un asistente por reglas que responde con gráficos y avisos por mail cuando vence una dosis.
-El código, los comentarios, la UI y los mensajes están en español (es-AR).
+El código y los comentarios están en español (es-AR); la app es bilingüe, español e inglés, y cada
+persona elige el idioma (ver "Idiomas").
 
 ## Comandos
 
@@ -187,6 +188,42 @@ texto antes de buscar claves; si sólo se nombra una mascota, la intención es `
 de `HANDLERS` devuelve `{ respuesta, grafico? }` con
 `grafico = { tipo: 'bar'|'line', titulo, labels, datos, unidad, horizontal, negativosCriticos, color }`,
 que el front dibuja a la derecha del chat (`negativosCriticos`: días < 0 = vencido, en rojo). Al agregar o reordenar intenciones, cubrir el caso en `tests/asistente.test.js`.
+Cada intención tiene claves en español **y** en inglés (se entiende cualquiera de los dos, elija el
+idioma que elija); una clave en inglés no puede ser el comienzo de una palabra común en español
+(por eso no están "due", "card", "fat" ni "all"). `responder(usuarioId, pregunta, idioma)` contesta en
+el idioma del pedido con `ctx.t` / `ctx.p`; `{de}` en un texto es " de Rocky" o nada.
+
+### Idiomas (español e inglés)
+Estilo gettext: **el texto en español es la clave** y `services/idiomas.js` tiene el diccionario `EN`
+(español -> inglés), `traducir(idioma, texto, {valores})`, las fechas en texto (`fechaCorta`,
+`fechaLarga`, sin `new Date`) y los nombres de meses. Es UMD: el servidor lo sirve como
+`/js/idiomas.js` (`window.Idiomas`), cargado en el `<head>` de cada página antes de Tailwind.
+- **Front**: el idioma es `localStorage.idioma` o, si nunca se eligió, el de `navigator.language`
+  (inglés -> en, cualquier otro -> es). Se pone en `<html lang>` y en la cookie `idioma`. En el JS,
+  `t('Texto con {nombre}', { nombre })` y `UI.plural(n, '{n} dosis', '{n} dosis')`. En el HTML fijo,
+  `data-t` traduce el contenido del elemento (con los espacios normalizados: la clave es el HTML
+  interno en una línea), `data-t-attr="aria-label,placeholder"` los atributos y
+  `<title data-t-titulo>` el título. El selector (`[data-idioma]`, `UI.botonIdioma`) llama a
+  `Idiomas.cambiar`, que guarda el idioma, lo manda a `PUT /api/idioma` y recarga.
+- **Servidor**: `lib/idioma.js` pone `req.idioma` (cabecera `X-Idioma` que manda `api()`, después la
+  cookie, `usuarios.idioma` y `Accept-Language`) y `req.t`. `errorValidacion('{campo}: mínimo {n}.',
+  { campo, n })` guarda la plantilla: `e.message` queda en español y `middleware/errores.js` responde con
+  `textoError(req.idioma, e)`, que traduce también los valores de texto (el nombre del campo) y el
+  rótulo de la lista ("Enfermedad 1, medicación 2"). Un mensaje con valores **nunca** se arma con
+  `${}` adentro de `errorValidacion`: no tendría traducción.
+- **Correos y notificaciones** salen en `usuarios.idioma` de quien los recibe (NULL = español); la
+  invitación de Familia, en el de la cuenta invitada si ya existe, o en el de quien la suma.
+  `comun.js` (`sincronizarIdioma`) mantiene la columna al día con lo que se eligió en el dispositivo.
+- `ayuda.html` y `privacidad.html` traen el texto entero en los dos idiomas (`data-version`):
+  `tema.css` muestra el de `<html lang>` y `documento.js` saca el otro (así los `id` no se repiten).
+  Un cambio en una de esas páginas va en las dos versiones.
+- `tests/idiomas.test.js` falla si un texto que el código manda a traducir (`t`, `plural`, `req.t`,
+  `traducir`, `errorValidacion`, `noEncontrado`, `soloDueno`, `data-t`...) no está en `EN`, o si una
+  traducción cambia los `{valores}`. Un texto nuevo = agregarlo a `EN`. Los que llegan armados desde
+  otro lado (las etiquetas de `lib/modelos.js`, los motivos de `explicarError` y de `validarCambio`)
+  no los ve el test: también van en `EN`.
+- Lo que escribe la persona (nombres, dosis, notas) no se traduce. El tipo de animal se guarda como se
+  eligió; al mostrarlo pasa por `t()`, así "Perro" se ve "Dog" en inglés.
 
 ### Notificaciones push y app instalable
 `public/manifest.webmanifest` + `public/sw.js` (sin caché: sólo instalación y push). `services/push.js`
@@ -273,7 +310,8 @@ El HTML de Stitch trae datos inventados que el sistema no registra (microchip, r
 teléfono, lote de vacuna, veterinaria, protocolo anestésico): no se muestran.
 
 Requisitos del usuario para la UI: **sin emojis en ningún lado** (pantallas, respuestas del
-asistente, mails, consola), **modo oscuro** conmutable, todo en español.
+asistente, mails, consola), **modo oscuro** conmutable, todo en español **y en inglés**: cada texto
+nuevo para la persona lleva su traducción en `services/idiomas.js`.
 
 Gráficos: las marcas de datos van en azul (`#2a78d6` claro / `#3987e5` oscuro) y lo vencido en
 `#d03b3b`. El verde de marca **no** sirve para datos: falla el validador de paletas (croma bajo, y

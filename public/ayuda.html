@@ -7,7 +7,7 @@
     <link rel="icon" href="/icono.svg" type="image/svg+xml" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <title>Manual de uso · Mi Fauna</title>
+    <title data-t-titulo>Manual de uso · Mi Fauna</title>
     <meta name="description" content="Cómo se usa Mi Fauna: dar de alta a tu mascota, cargar su medicación y sus vacunas, recibir avisos, sumar a tu familia y compartir su ficha." />
     <script>
       try {
@@ -22,6 +22,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block" rel="stylesheet" />
+    <script src="/js/idiomas.js"></script>
     <script src="/js/tailwind-3.4.17.js"></script>
     <script src="/js/tw-config.js"></script>
     <link rel="stylesheet" href="/css/tema.css" />
@@ -36,13 +37,15 @@
           <span class="text-headline-md">Mi Fauna</span>
         </a>
         <div class="flex items-center gap-1">
-          <a href="/app.html" class="btn btn-secundario btn-sm">Abrir la app</a>
+          <a href="/app.html" class="btn btn-secundario btn-sm" data-t>Abrir la app</a>
+          <button type="button" class="btn btn-fantasma btn-sm" data-idioma></button>
           <button type="button" class="btn btn-fantasma btn-icono" data-tema></button>
         </div>
       </div>
     </header>
 
-    <main class="max-w-3xl mx-auto px-4 py-8 documento">
+    <!-- Las dos versiones del texto: tema.css muestra la del idioma elegido y documento.js saca la otra. -->
+    <main class="max-w-3xl mx-auto px-4 py-8 documento" lang="es" data-version="es">
       <h1>Mi Fauna: manual de uso</h1>
       <p class="nota">Guía completa de la app, sección por sección.</p>
 
@@ -69,7 +72,7 @@
           <li><a href="#familia">Familia: compartir el cuidado</a></li>
           <li><a href="#compartir">Compartir la ficha por link o QR</a></li>
           <li><a href="#asistente">Asistente</a></li>
-          <li><a href="#tema">Modo oscuro</a></li>
+          <li><a href="#idioma">Idioma y modo oscuro</a></li>
           <li><a href="#admin">Panel de administración</a></li>
           <li><a href="#preguntas">Preguntas frecuentes</a></li>
         </ol>
@@ -101,14 +104,14 @@
         <li><strong>Mascotas:</strong> la lista de tus mascotas y el botón para dar de alta una nueva.</li>
         <li><strong>Historial sanitario:</strong> la ficha de la última mascota que miraste.</li>
         <li><strong>Medicación y vacunas:</strong> todas las dosis de todas tus mascotas, ordenadas por fecha.</li>
-        <li><strong>Asistente:</strong> preguntale en español por tus datos.</li>
+        <li><strong>Asistente:</strong> preguntale por tus datos, en español o en inglés.</li>
         <li><strong>Cómo se usa:</strong> este manual.</li>
         <li><strong>Recordatorios</strong> (abajo del menú): a qué correo y a qué hora te avisamos, y los avisos en el celular.</li>
       </ul>
       <p>
         En la barra superior están el <strong>buscador</strong> de mascotas, el botón
-        <strong>Notificar</strong> (revisa en el momento si tenés dosis por avisar), el botón de modo
-        oscuro y tu cuenta. En el celular, el menú se abre con el botón de arriba a la izquierda.
+        <strong>Notificar</strong> (revisa en el momento si tenés dosis por avisar), el botón de
+        idioma, el de modo oscuro y tu cuenta. En el celular, el menú se abre con el botón de arriba a la izquierda.
       </p>
 
       <h2 id="dashboard">4. Dashboard</h2>
@@ -180,7 +183,8 @@
       <p>
         Te llega <strong>un solo correo por día</strong> con todas las dosis que vencen en ese plazo.
         La medicación cada N horas avisa aparte, a la hora exacta de cada dosis. Con
-        <strong>Mandarme una prueba</strong> ves cómo te llegan.
+        <strong>Mandarme una prueba</strong> ves cómo te llegan. Los correos llegan en el idioma que
+        elegiste en la app.
       </p>
       <h3>En el celular o la computadora</h3>
       <p>
@@ -225,7 +229,7 @@
 
       <h2 id="asistente">11. Asistente</h2>
       <p>
-        En <strong>Asistente</strong> le preguntás en español por tus datos, y cuando la respuesta
+        En <strong>Asistente</strong> le preguntás por tus datos, en español o en inglés, y cuando la respuesta
         tiene números aparece un gráfico al costado. Algunos ejemplos:
       </p>
       <ul>
@@ -237,10 +241,15 @@
       </ul>
       <p>Escribí <strong>ayuda</strong> para ver todo lo que sabe responder. El asistente sólo usa los datos que cargaste: no inventa ni consulta servicios externos.</p>
 
-      <h2 id="tema">12. Modo oscuro</h2>
+      <h2 id="idioma">12. Idioma y modo oscuro</h2>
       <p>
-        El botón del sol o la luna, en la barra superior, cambia entre modo claro y oscuro. Si nunca
-        lo tocás, la app sigue el modo de tu celular o computadora.
+        El botón de idioma (<strong>ES</strong> / <strong>EN</strong>), en la barra superior, pasa toda
+        la app entre español e inglés: las pantallas, los correos, las notificaciones y las respuestas
+        del asistente. Si nunca lo elegís, la app usa el idioma de tu navegador.
+      </p>
+      <p>
+        El botón del sol o la luna cambia entre modo claro y oscuro. Si nunca lo tocás, la app sigue
+        el modo de tu celular o computadora.
       </p>
 
       <h2 id="admin">13. Panel de administración</h2>
@@ -290,6 +299,262 @@
       </details>
 
       <p class="nota mt-8"><a href="/privacidad.html">Privacidad</a> · <a href="/app.html">Volver a la app</a></p>
+    </main>
+
+    <main class="max-w-3xl mx-auto px-4 py-8 documento" lang="en" data-version="en">
+      <h1>Mi Fauna: user guide</h1>
+      <p class="nota">A complete guide to the app, section by section.</p>
+
+      <div class="recuadro">
+        <p>
+          <strong>Mi Fauna</strong> is a free app to keep your pets' health in one place: their
+          record, medication, vaccines, weight, conditions and surgeries. You add each medicine with
+          <em>how often</em> it goes, the app works out the next dose on its own and reminds you by
+          email or with a phone notification before you miss it.
+        </p>
+      </div>
+
+      <nav class="recuadro indice" aria-label="Contents">
+        <strong>Contents</strong>
+        <ol>
+          <li><a href="#ingresar">Signing in</a></li>
+          <li><a href="#instalar">Installing it on your phone</a></li>
+          <li><a href="#menu">The menu and the top bar</a></li>
+          <li><a href="#dashboard">Dashboard</a></li>
+          <li><a href="#alta">Adding a pet</a></li>
+          <li><a href="#ficha">The pet's record</a></li>
+          <li><a href="#medicacion">Medication and vaccines</a></li>
+          <li><a href="#avisos">Email and phone reminders</a></li>
+          <li><a href="#familia">Family: sharing the care</a></li>
+          <li><a href="#compartir">Sharing the record by link or QR</a></li>
+          <li><a href="#asistente">Assistant</a></li>
+          <li><a href="#idioma">Language and dark mode</a></li>
+          <li><a href="#admin">Admin panel</a></li>
+          <li><a href="#preguntas">Frequently asked questions</a></li>
+        </ol>
+      </nav>
+
+      <h2 id="ingresar">1. Signing in</h2>
+      <p>
+        Go to <a href="/">mifauna.miiaia.com</a> and tap <strong>Continue with Google</strong>. Pick
+        your account and you are in: there is no username or password to create. If the computer has
+        several Google accounts, the app lets you choose which one to use.
+      </p>
+      <p>
+        Each account only sees its own pets and the ones someone in its family shared with it. To sign
+        out, use the door icon in the top bar.
+      </p>
+
+      <h2 id="instalar">2. Installing it on your phone</h2>
+      <p>Mi Fauna can be installed like any other app, without going through an app store:</p>
+      <ul>
+        <li><strong>Android (Chrome):</strong> the side menu shows <strong>Install the app</strong>. You can also use the Chrome menu (the three dots) and <strong>Install app</strong>.</li>
+        <li><strong>iPhone (Safari):</strong> tap <strong>Share</strong> (the square with the arrow) and then <strong>Add to Home Screen</strong>.</li>
+        <li><strong>Computer (Chrome or Edge):</strong> the <strong>Install the app</strong> button in the side menu, or the install icon in the address bar.</li>
+      </ul>
+      <p>Once installed it opens full screen from its icon, like any other application.</p>
+
+      <h2 id="menu">3. The menu and the top bar</h2>
+      <ul>
+        <li><strong>Dashboard:</strong> the summary of the day.</li>
+        <li><strong>Pets:</strong> the list of your pets and the button to add a new one.</li>
+        <li><strong>Health record:</strong> the record of the last pet you looked at.</li>
+        <li><strong>Medication and vaccines:</strong> every dose for all your pets, sorted by date.</li>
+        <li><strong>Assistant:</strong> ask it about your data, in English or Spanish.</li>
+        <li><strong>How to use it:</strong> this guide.</li>
+        <li><strong>Reminders</strong> (at the bottom of the menu): which email and what time we remind you, and the notifications on your phone.</li>
+      </ul>
+      <p>
+        The top bar has the pet <strong>search</strong>, the <strong>Notify</strong> button (it checks
+        right away whether you have doses to be reminded of), the language button, the dark mode
+        button and your account. On a phone, the menu opens with the button at the top left.
+      </p>
+
+      <h2 id="dashboard">4. Dashboard</h2>
+      <p>This is the home screen. It shows:</p>
+      <ul>
+        <li><strong>Four numbers:</strong> active pets, doses in the next 7 days, overdue doses and active conditions.</li>
+        <li><strong>Upcoming doses:</strong> what is overdue and what is due in the next 30 days, with the <strong>Log</strong> button to note that you already gave it.</li>
+        <li><strong>Charts:</strong> doses given per month, weight history, kinds of animal, active medication and conditions. Under each chart, <strong>See data as a table</strong> shows the numbers.</li>
+      </ul>
+      <p>
+        If you have not added any pet yet, the dashboard shows you the three steps to get started.
+      </p>
+
+      <h2 id="alta">5. Adding a pet</h2>
+      <p>From <strong>Pets &gt; Add</strong> (or the dashboard button) a step-by-step guide opens:</p>
+      <ol>
+        <li><strong>Their details:</strong> name, kind of animal, date of birth, weight, food and notes. Only the name and the kind are required.</li>
+        <li><strong>Procedures:</strong> for example, whether they are spayed or neutered, with the date if you know it.</li>
+        <li><strong>Conditions:</strong> the ones they have or had, and the medication prescribed for each one.</li>
+        <li><strong>Medication and vaccines:</strong> parasite control, vaccines or treatments, with the <strong>last dose</strong> and <strong>how often</strong> it goes. The next dose shows up calculated right away.</li>
+      </ol>
+      <p>
+        When you finish, everything is saved together. If something is wrong, the app tells you exactly
+        what (for example, "Medication 2: the frequency is missing") and nothing is saved halfway.
+      </p>
+      <p class="nota">Has someone in your family already added the pet? Don't add it again: ask them to add you (see <a href="#familia">Family</a>).</p>
+
+      <h2 id="ficha">6. The pet's record</h2>
+      <p>Tapping a pet opens its record (the health record). At the top are its photo, its age, its current weight and its food. To change the photo, tap it.</p>
+      <p>The tabs organize the information:</p>
+      <ul>
+        <li><strong>Full history:</strong> everything together.</li>
+        <li><strong>Conditions:</strong> with their status (active, chronic or treated) and the medication linked to each one.</li>
+        <li><strong>Medications:</strong> treatments and parasite control, with the last dose, the next dose and the reminder.</li>
+        <li><strong>Vaccination card:</strong> the vaccines, their dates and the scanned paper card (photo or PDF). It can be printed.</li>
+        <li><strong>Procedures:</strong> surgeries and spay/neuter.</li>
+        <li><strong>Weight history:</strong> a chart with every weigh-in.</li>
+      </ul>
+      <p>The buttons at the top of the record:</p>
+      <ul>
+        <li><strong>New entry:</strong> adds a medication, a vaccine, a condition, a procedure, a weight or a scanned card.</li>
+        <li><strong>Edit:</strong> changes their details. If you change the weight, a new point is added to the history.</li>
+        <li><strong>Family</strong>, <strong>Share</strong> and <strong>Print record</strong>.</li>
+        <li><strong>More actions</strong> (the three dots): remove the photo, record a death or archive the pet. Nothing is deleted: an archived pet keeps its whole history and can be reactivated.</li>
+      </ul>
+
+      <h2 id="medicacion">7. Medication and vaccines</h2>
+      <p>Each medication is a <strong>plan</strong>: when it was last given and how often it goes. With that, Mi Fauna works out the next dose.</p>
+      <ul>
+        <li><strong>How often:</strong> in hours, days, weeks, months or years. For example, a flea treatment every 1 month, a vaccine every 1 year or an antibiotic every 8 hours.</li>
+        <li><strong>Every N hours:</strong> you also enter the <strong>time</strong> of the last dose, and the next one is counted from there. The <strong>Now</strong> button fills in the current date and time.</li>
+        <li><strong>Log dose:</strong> when you give it, tap <strong>Log</strong> and confirm the date (and the time, if it goes every N hours). It is saved in the history and the next one is rescheduled on its own.</li>
+      </ul>
+      <p>
+        The <strong>Medication and vaccines</strong> section of the menu gathers the doses of all your
+        pets, with filters by type (parasite control, vaccines, treatments, others). Anything overdue
+        is marked in red.
+      </p>
+
+      <h2 id="avisos">8. Email and phone reminders</h2>
+      <h3>By email</h3>
+      <p>At the bottom of the menu, the <strong>Reminders &gt; Reminder settings</strong> card lets you choose:</p>
+      <ul>
+        <li>whether you want reminders;</li>
+        <li>which <strong>email</strong> (empty = the one on your Google account);</li>
+        <li>what <strong>time</strong> (Argentina time);</li>
+        <li>how far <strong>ahead</strong>: the same day, 1, 2 or 3 days before, or a week before.</li>
+      </ul>
+      <p>
+        You get <strong>a single email per day</strong> with every dose due in that window. Medication
+        given every N hours is reminded separately, at the exact time of each dose. With
+        <strong>Send me a test</strong> you can see how they look. Emails come in the language you
+        chose in the app.
+      </p>
+      <h3>On your phone or computer</h3>
+      <p>
+        On the same card, <strong>Notifications on this device &gt; Turn on notifications</strong>. The
+        browser asks for permission and from then on every reminder also reaches you as a
+        notification. It is turned on per device: if you use your phone and your computer, turn it on
+        in both. On an iPhone, first install the app (step 2) and open it from its icon.
+      </p>
+      <p class="nota">Notifications also reach your family, if you added them and they turned them on in their device.</p>
+
+      <h2 id="familia">9. Family: sharing the care</h2>
+      <p>
+        If someone else also looks after your pet, add them so you both see the same thing and nobody
+        gives a dose twice.
+      </p>
+      <ol>
+        <li>Open the pet's record and tap <strong>Family</strong>.</li>
+        <li>Enter the <strong>email of their Google account</strong> and tap <strong>Add</strong>. They get an invitation email.</li>
+        <li>When they sign in to Mi Fauna with that email, they already see the pet in their list, labeled with your name.</li>
+      </ol>
+      <p>Whoever adds the pet is the <strong>owner</strong>; the people they add are <strong>caregivers</strong>.</p>
+      <ul>
+        <li>Caregivers can see everything, add data, log doses and upload photos or cards.</li>
+        <li>Only the owner can archive the pet, record its death, share it by link and add or remove people.</li>
+        <li>A caregiver can leave whenever they want, from <strong>Family</strong> or from <strong>More actions &gt; Stop looking after this pet</strong>.</li>
+      </ul>
+
+      <h2 id="compartir">10. Sharing the record by link or QR</h2>
+      <p>
+        To show the record to someone who doesn't use Mi Fauna (for example, the vet or a pet
+        daycare), tap <strong>Share</strong> in the record. You choose what to share:
+      </p>
+      <ul>
+        <li><strong>Vaccination card:</strong> the vaccines, their dates and the scanned card.</li>
+        <li><strong>Full record:</strong> also the medication, conditions, procedures, weight and notes.</li>
+      </ul>
+      <p>
+        You send it by WhatsApp, copy the link or download the QR to print it. Whoever opens it sees it
+        without an account and without being able to change anything, and it always shows the latest
+        you added. With <strong>Stop sharing</strong> the link and the QR stop working at once.
+      </p>
+
+      <h2 id="asistente">11. Assistant</h2>
+      <p>
+        In <strong>Assistant</strong> you ask about your data, in English or Spanish, and when the
+        answer has numbers a chart appears next to it. Some examples:
+      </p>
+      <ul>
+        <li>"What medication is due soon?"</li>
+        <li>"Which doses are overdue?"</li>
+        <li>"How much does Rocky weigh?"</li>
+        <li>"Tell me about Michi"</li>
+        <li>"Doses given per month"</li>
+      </ul>
+      <p>Type <strong>help</strong> to see everything it can answer. The assistant only uses the data you added: it doesn't make anything up or ask outside services.</p>
+
+      <h2 id="idioma">12. Language and dark mode</h2>
+      <p>
+        The language button (<strong>ES</strong> / <strong>EN</strong>), in the top bar, switches the
+        whole app between Spanish and English: screens, emails, notifications and the assistant's
+        answers. If you never choose, the app uses your browser's language.
+      </p>
+      <p>
+        The sun or moon button switches between light and dark mode. If you never tap it, the app
+        follows the mode of your phone or computer.
+      </p>
+
+      <h2 id="admin">13. Admin panel</h2>
+      <p>
+        Only administrator accounts see it, under <strong>Administration</strong>. It shows the server
+        status (CPU, memory, disk, uptime), how many people are online and the list of accounts. From
+        there you can add accounts, make someone an administrator and suspend or reactivate an account.
+        The administrator sees how many pets each account has, but never their data.
+      </p>
+
+      <h2 id="preguntas">14. Frequently asked questions</h2>
+      <details>
+        <summary>How much does it cost?</summary>
+        <p>Nothing. Mi Fauna is free.</p>
+      </details>
+      <details>
+        <summary>The reminder emails don't reach me</summary>
+        <p>Check in <strong>Reminder settings</strong> that they are turned on and that the email is right, and send yourself a test. If it doesn't show up, look in Spam or Promotions and mark it as "Not spam".</p>
+      </details>
+      <details>
+        <summary>The notifications don't reach my phone</summary>
+        <p>Check that they are on in <strong>Notifications on this device</strong> and try <strong>Send me a test</strong>. If the browser blocked them, allow them from the padlock next to the address. On an iPhone, they only work with the app installed and opened from its icon.</p>
+      </details>
+      <details>
+        <summary>Why isn't the next dose the one I expected?</summary>
+        <p>It is counted from the <strong>last dose</strong> you logged. If you gave the dose and didn't log it, the app is still waiting for the previous one: tap <strong>Log</strong> with the real date.</p>
+      </details>
+      <details>
+        <summary>Can I add a dose I gave a few days ago?</summary>
+        <p>Yes. In <strong>Log</strong>, change the date. If it is before the last one you logged, it is only added to the history and doesn't change the next dose.</p>
+      </details>
+      <details>
+        <summary>My partner also looks after the dog, do they have to add it again?</summary>
+        <p>No. Add them from the record, under <strong>Family</strong>, with the email of their Google account. You both see the same thing and the doses one of you logs already show up for the other.</p>
+      </details>
+      <details>
+        <summary>If I archive a pet, is it deleted?</summary>
+        <p>No. It no longer shows on the dashboard or in the reminders, but it keeps its whole history. In <strong>Pets &gt; Show archived</strong> you can find it and reactivate it.</p>
+      </details>
+      <details>
+        <summary>Who can see my pets' data?</summary>
+        <p>You, the family members you added and anyone who has a link you shared. Nobody else. The details are on the <a href="/privacidad.html">privacy</a> page.</p>
+      </details>
+      <details>
+        <summary>How do I ask for my account to be deleted?</summary>
+        <p>Write to us from your account's email at <a href="mailto:miia.ia.mercado@gmail.com">miia.ia.mercado@gmail.com</a> and we will delete all your data.</p>
+      </details>
+
+      <p class="nota mt-8"><a href="/privacidad.html">Privacy</a> · <a href="/app.html">Back to the app</a></p>
     </main>
 
     <script src="/js/fechas.js"></script>

@@ -10,6 +10,7 @@ const { noEncontrado, idValido, mascotaDe, registroDe, soloDueno } = require('..
 const { errorValidacion } = require('../lib/campos');
 const { normalizarEmail, esEmailValido } = require('../lib/cuentas');
 const { enviar } = require('../services/mailer');
+const { traducir, normalizarIdioma } = require('../services/idiomas');
 
 const MAXIMO = 10;
 const router = express.Router();
@@ -53,7 +54,7 @@ router.post('/mascotas/:id/cuidadores', async (req, res, next) => {
     if (email === normalizarEmail(req.user.email)) throw errorValidacion('Ese es tu propio correo: vos ya sos el dueño.');
     const actuales = await listar(m.id);
     if (actuales.some((c) => c.email === email)) throw errorValidacion('Esa persona ya cuida a esta mascota.');
-    if (actuales.length >= MAXIMO) throw errorValidacion(`Puede haber hasta ${MAXIMO} personas por mascota.`);
+    if (actuales.length >= MAXIMO) throw errorValidacion('Puede haber hasta {n} personas por mascota.', { n: MAXIMO });
 
     await pool.query(
       `INSERT INTO cuidadores (mascota_id, email) VALUES (?, ?)
@@ -65,17 +66,21 @@ router.post('/mascotas/:id/cuidadores', async (req, res, next) => {
     let invitacion = 'sin-correo';
     if (config.mail.configurado) {
       try {
+        // En el idioma de quien la recibe si ya tiene cuenta; si no, en el de quien la suma.
+        const [ya] = await pool.query('SELECT idioma FROM usuarios WHERE email = ?', [email]);
+        const idioma = normalizarIdioma(ya[0] && ya[0].idioma) || req.idioma;
+        const t = (s, v) => traducir(idioma, s, v);
         const quien = escHtml(req.user.nombre || req.user.email);
         await enviar({
           to: email,
-          subject: `${req.user.nombre || 'Alguien'} te sumó para cuidar a ${m.nombre} en Mi Fauna`,
+          subject: t('{quien} te sumó para cuidar a {mascota} en Mi Fauna', { quien: req.user.nombre || t('Alguien'), mascota: m.nombre }),
           html: `<div style="font-family:Inter,Segoe UI,Arial,sans-serif;max-width:600px;margin:auto;background:#f0fcf8;padding:24px">
             <div style="background:#ffffff;border-radius:12px;padding:24px">
               <p style="margin:0;color:#006b54;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase">Mi Fauna</p>
-              <h1 style="font-size:20px;margin:12px 0">${quien} te sumó para cuidar a ${escHtml(m.nombre)}</h1>
-              <p style="color:#3e4944;font-size:14px;line-height:1.6">Vas a poder ver su ficha, su medicación y sus vacunas, y registrar las dosis que le des. Así nadie se la da dos veces.</p>
-              <p style="color:#3e4944;font-size:14px;line-height:1.6">Entrá con tu cuenta de Google de este correo (${escHtml(email)}):</p>
-              <p><a href="${config.baseUrl}/" style="display:inline-block;background:#006b54;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600">Abrir Mi Fauna</a></p>
+              <h1 style="font-size:20px;margin:12px 0">${t('{quien} te sumó para cuidar a {mascota}', { quien, mascota: escHtml(m.nombre) })}</h1>
+              <p style="color:#3e4944;font-size:14px;line-height:1.6">${t('Vas a poder ver su ficha, su medicación y sus vacunas, y registrar las dosis que le des. Así nadie se la da dos veces.')}</p>
+              <p style="color:#3e4944;font-size:14px;line-height:1.6">${t('Entrá con tu cuenta de Google de este correo ({correo}):', { correo: escHtml(email) })}</p>
+              <p><a href="${config.baseUrl}/" style="display:inline-block;background:#006b54;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600">${t('Abrir Mi Fauna')}</a></p>
             </div>
           </div>`,
         });

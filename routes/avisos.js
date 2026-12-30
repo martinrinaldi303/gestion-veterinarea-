@@ -93,7 +93,7 @@ router.post('/avisos/prueba', async (req, res, next) => {
     const antes = ultimaPrueba.get(req.user.id) || 0;
     const espera = Math.ceil((antes + ESPERA_PRUEBA_MS - Date.now()) / 1000);
     if (espera > 0) {
-      const e = errorValidacion(`Esperá ${espera} segundos para mandar otra prueba.`);
+      const e = errorValidacion('Esperá {n} segundos para mandar otra prueba.', { n: espera });
       e.status = 429;
       throw e;
     }

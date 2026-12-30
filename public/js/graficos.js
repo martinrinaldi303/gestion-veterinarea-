@@ -8,6 +8,7 @@
 (function () {
   'use strict';
   const vivos = new Set();
+  const { t } = UI;
 
   function color(nombre, alfa = 1) {
     const v = getComputedStyle(document.documentElement).getPropertyValue(`--c-${nombre}`).trim();
@@ -15,10 +16,11 @@
   }
 
   function texto(v, spec) {
-    if (spec.unidad === 'días' && spec.negativosCriticos) {
-      if (v < 0) return `vencida hace ${-v} ${v === -1 ? 'día' : 'días'}`;
-      if (v === 0) return 'hoy';
-      return `en ${v} ${v === 1 ? 'día' : 'días'}`;
+    // negativosCriticos: los datos son días hasta la dosis (negativo = vencida).
+    if (spec.negativosCriticos) {
+      if (v < 0) return v === -1 ? t('vencida hace 1 día') : t('vencida hace {n} días', { n: -v });
+      if (v === 0) return t('hoy');
+      return v === 1 ? t('en 1 día') : t('en {n} días', { n: v });
     }
     return `${UI.numero(v)}${spec.unidad ? ` ${spec.unidad}` : ''}`;
   }
@@ -33,9 +35,9 @@
       .map((l, i) => `<tr><td>${UI.esc(l)}</td><td class="der num">${UI.esc(texto(spec.datos[i], spec))}</td></tr>`)
       .join('');
     return `<details class="mt-3">
-      <summary class="text-label-md text-on-surface-variant cursor-pointer select-none w-fit">Ver datos en tabla</summary>
+      <summary class="text-label-md text-on-surface-variant cursor-pointer select-none w-fit">${t('Ver datos en tabla')}</summary>
       <div class="mt-2 overflow-x-auto rounded-lg border border-borde">
-        <table class="tabla"><thead><tr><th>Dato</th><th class="der">Valor</th></tr></thead><tbody>${filas}</tbody></table>
+        <table class="tabla"><thead><tr><th>${t('Dato')}</th><th class="der">${t('Valor')}</th></tr></thead><tbody>${filas}</tbody></table>
       </div>
     </details>`;
   }
@@ -148,7 +150,7 @@
   function dibujar(contenedor, spec) {
     contenedor.innerHTML = '';
     if (!spec || !spec.labels || !spec.labels.length) {
-      contenedor.innerHTML = '<p class="text-body-md text-on-surface-variant py-6 text-center">Todavía no hay datos para mostrar.</p>';
+      contenedor.innerHTML = `<p class="text-body-md text-on-surface-variant py-6 text-center">${t('Todavía no hay datos para mostrar.')}</p>`;
       return null;
     }
     if (spec.labels.length === 1) {
@@ -166,7 +168,7 @@
     marco.style.height = `${alto}px`;
     const canvas = document.createElement('canvas');
     canvas.setAttribute('role', 'img');
-    canvas.setAttribute('aria-label', `${spec.titulo || 'Gráfico'}. Los valores están en la tabla de abajo.`);
+    canvas.setAttribute('aria-label', t('{titulo}. Los valores están en la tabla de abajo.', { titulo: spec.titulo || t('Gráfico') }));
     marco.appendChild(canvas);
     contenedor.appendChild(marco);
     contenedor.insertAdjacentHTML('beforeend', tablaDatos(spec));
