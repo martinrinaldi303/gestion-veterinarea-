@@ -14,11 +14,12 @@ CREATE TABLE IF NOT EXISTS usuarios (
   -- Preferencias de avisos por correo de cada usuario (services/avisos.js)
   aviso_activo TINYINT(1) NOT NULL DEFAULT 1,
   aviso_email VARCHAR(255) NULL,           -- NULL = el correo de la cuenta
-  aviso_hora CHAR(5) NULL,                 -- 'HH:MM' en TZ_CRON; NULL = NOTIF_HORA
+  aviso_hora CHAR(5) NULL,                 -- 'HH:MM' en su zona; NULL = NOTIF_HORA
   aviso_dias INT NULL,                     -- días de anticipación; NULL = NOTIF_DIAS_ANTICIPACION
   aviso_ultimo DATE NULL,                  -- último día en que se le mandó el aviso (uno por día)
   recordatorio_alta DATE NULL,             -- cuándo se le recordó cargar su primera mascota (una vez)
   idioma CHAR(2) NULL,                     -- 'es' / 'en' (services/idiomas.js); NULL = nunca eligió
+  zona VARCHAR(64) NULL,                   -- zona horaria IANA, 'Europe/Madrid' (lib/zona.js); NULL = TZ_CRON
   creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

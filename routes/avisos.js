@@ -4,10 +4,13 @@ const config = require('../config');
 const { requireAuth } = require('../middleware/auth');
 const { errorValidacion } = require('../lib/campos');
 const { esEmailValido, normalizarEmail } = require('../lib/cuentas');
+const { zonaValida } = require('../services/fechas');
+const { zonaDe } = require('../lib/zona');
 const { horaValida, preferencias, DIAS_PERMITIDOS } = require('../services/avisos');
 const { enviarPrueba } = require('../services/notificaciones');
 
-// Preferencias de avisos del usuario logueado: a qué correo, a qué hora y con cuánta anticipación.
+// Preferencias de avisos del usuario logueado: a qué correo, a qué hora (y en qué zona
+// horaria) y con cuánta anticipación.
 const router = express.Router();
 router.use('/avisos', requireAuth);
 
@@ -21,7 +24,7 @@ const porDefecto = () => ({
 
 async function cargar(id) {
   const [r] = await pool.query(
-    'SELECT id, email, aviso_activo, aviso_email, aviso_hora, aviso_dias, aviso_ultimo FROM usuarios WHERE id = ?',
+    'SELECT id, email, aviso_activo, aviso_email, aviso_hora, aviso_dias, aviso_ultimo, zona FROM usuarios WHERE id = ?',
     [id]
   );
   return r[0];
@@ -38,7 +41,7 @@ function respuesta(u) {
     dias: pref.dias,
     ultimo: pref.ultimo,
     opcionesDias: DIAS_PERMITIDOS,
-    zona: config.notificaciones.tz,
+    zona: zonaDe(u),
     envioActivo: config.mail.configurado,
   };
 }
@@ -75,6 +78,15 @@ router.put('/avisos', async (req, res, next) => {
       if (!DIAS_PERMITIDOS.includes(dias)) throw errorValidacion('Elegí una anticipación de la lista.');
       cambios.aviso_dias = dias;
     }
+    if (b.zona !== undefined) {
+      if (!zonaValida(b.zona)) throw errorValidacion('Elegí una zona horaria de la lista.');
+      if (b.zona !== req.user.zona) {
+        cambios.zona = b.zona;
+        // "El último día avisado" era de la otra zona: sin esto, al pasar a una donde todavía es ayer
+        // se salteaba un día. No repite avisos, porque las dosis ya avisadas quedan marcadas.
+        cambios.aviso_ultimo = null;
+      }
+    }
     const cols = Object.keys(cambios); // nombres fijos de esta función, nunca del cliente
     if (!cols.length) throw errorValidacion('No hay cambios.');
     await pool.query(`UPDATE usuarios SET ${cols.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`, [
@@ -82,6 +94,19 @@ router.put('/avisos', async (req, res, next) => {
       req.user.id,
     ]);
     res.json(respuesta(await cargar(req.user.id)));
+  } catch (e) {
+    next(e);
+  }
+});
+
+// La zona que detectó el navegador: sólo se guarda si la cuenta todavía no tiene ninguna (nunca pisa
+// la elegida, por ejemplo al abrir la app de viaje). Devuelve la que quedó.
+router.put('/avisos/zona', async (req, res, next) => {
+  try {
+    const { zona } = req.body || {};
+    if (!zonaValida(zona)) throw errorValidacion('Elegí una zona horaria de la lista.');
+    await pool.query('UPDATE usuarios SET zona = ?, aviso_ultimo = NULL WHERE id = ? AND zona IS NULL', [zona, req.user.id]);
+    res.json({ zona: zonaDe(await cargar(req.user.id)) });
   } catch (e) {
     next(e);
   }

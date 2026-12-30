@@ -73,6 +73,8 @@
       }
       return;
     }
+    // En la ficha, "hoy" y "ahora" son los del dueño: sus horas de medicación están en esa zona.
+    Fechas.usarZona(F.mascota.zona);
     UI.recordarMascota(id);
     UI.marcarNav('historial');
     document.title = `${F.mascota.nombre} · ${t('Historial sanitario')}`;
@@ -587,7 +589,7 @@
 
     formularioModal({
       titulo: reg ? t('Editar {nombre}', { nombre: reg.nombre }) : esVacuna ? t('Agregar vacuna') : destino ? t('Agregar medicación para {nombre}', { nombre: destino.nombre }) : t('Agregar medicación'),
-      subtitulo: t('Con "cada cuánto" la próxima dosis se cuenta desde la última aplicación y te avisamos por correo.'),
+      subtitulo: `${t('Con "cada cuánto" la próxima dosis se cuenta desde la última aplicación y te avisamos por correo.')} ${UI.notaZonaDueno(F.mascota.zona)}`,
       campos: [
         { nombre: 'tipo', etiqueta: t('Tipo'), tipo: 'select', opciones: [['antiparasitario', t('Antiparasitario')], ['vacuna', t('Vacuna')], ['tratamiento', t('Tratamiento')], ['otro', t('Otro')]] },
         { nombre: 'nombre', etiqueta: esVacuna ? t('Vacuna') : t('Medicamento'), requerido: true, placeholder: esVacuna ? t('Ej.: Antirrábica, Quíntuple') : r.vinculo ? t('Ej.: Amoxicilina, Meloxicam') : t('Ej.: Bravecto, Pipeta'), attrs: 'maxlength="160"' },
@@ -1180,7 +1182,7 @@
     else if (d.agregar) abrirFormulario(d.agregar);
     else if (d.aplicar) {
       const med = buscarRegistro('medicaciones', d.aplicar);
-      if (med && (await registrarDosis({ ...med, mascota: F.mascota.nombre }))) await cargar();
+      if (med && (await registrarDosis({ ...med, mascota: F.mascota.nombre, zona: F.mascota.zona }))) await cargar();
     } else if (d.editarReg) {
       const [tabla, rid] = d.editarReg.split(':');
       abrirFormulario(tabla, buscarRegistro(tabla, rid));

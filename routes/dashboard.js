@@ -1,8 +1,7 @@
 const express = require('express');
 const pool = require('../db/pool');
 const { requireAuth } = require('../middleware/auth');
-const config = require('../config');
-const { ahoraEn } = require('../services/avisos');
+const { ahoraDe, zonaDe } = require('../lib/zona');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -10,12 +9,12 @@ router.use(requireAuth);
 // Mascotas vivas y activas del usuario (alias m)
 const VIVAS = 'm.id IN (SELECT a.mascota_id FROM acceso_mascotas a WHERE a.usuario_id = ?) AND m.activo = 1 AND m.fecha_deceso IS NULL';
 
-// Los últimos 12 meses como 'YYYY-MM', del más viejo al actual.
-function ultimosMeses(n = 12, hoy = new Date()) {
+// Los últimos 12 meses como 'YYYY-MM', del más viejo al actual (hoy: 'YYYY-MM-DD').
+function ultimosMeses(hoy, n = 12) {
+  const [anio, mes] = hoy.split('-').map(Number);
   const meses = [];
   for (let i = n - 1; i >= 0; i--) {
-    const d = new Date(hoy.getFullYear(), hoy.getMonth() - i, 1);
-    meses.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+    meses.push(new Date(Date.UTC(anio, mes - 1 - i, 1)).toISOString().slice(0, 7));
   }
   return meses;
 }
@@ -24,8 +23,10 @@ router.get('/dashboard', async (req, res, next) => {
   try {
     const uid = req.user.id;
     const q = (sql, params) => pool.query(sql, params).then(([r]) => r);
-    const meses = ultimosMeses();
-    const ahora = ahoraEn(config.notificaciones.tz); // para las dosis cada N horas de hoy
+    // Hoy y ahora en la zona de quien mira (nunca CURDATE(): es la fecha del servidor de la base).
+    const ahora = ahoraDe(req.user);
+    const hoy = ahora.fecha;
+    const meses = ultimosMeses(hoy);
 
     const [kpis, porTipo, medicacionesPorTipo, dosis, pesos, enfermedades, agenda] =
       await Promise.all([
@@ -34,13 +35,13 @@ router.get('/dashboard', async (req, res, next) => {
              (SELECT COUNT(*) FROM mascotas m WHERE ${VIVAS}) AS mascotas,
              (SELECT COUNT(*) FROM medicaciones md JOIN mascotas m ON m.id = md.mascota_id
                WHERE ${VIVAS} AND md.activo = 1
-                 AND md.proxima_fecha BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 7 DAY)) AS proximas7,
+                 AND md.proxima_fecha BETWEEN ? AND DATE_ADD(?, INTERVAL 7 DAY)) AS proximas7,
              (SELECT COUNT(*) FROM medicaciones md JOIN mascotas m ON m.id = md.mascota_id
-               WHERE ${VIVAS} AND md.activo = 1 AND (md.proxima_fecha < CURDATE()
+               WHERE ${VIVAS} AND md.activo = 1 AND (md.proxima_fecha < ?
                  OR (md.proxima_fecha = ? AND md.proxima_hora IS NOT NULL AND md.proxima_hora <= ?))) AS atrasadas,
              (SELECT COUNT(*) FROM enfermedades e JOIN mascotas m ON m.id = e.mascota_id
                WHERE ${VIVAS} AND e.activo = 1 AND e.estado <> 'tratada') AS enfermedades`,
-          [uid, uid, uid, ahora.fecha, ahora.hora, uid]
+          [uid, uid, hoy, hoy, uid, hoy, hoy, ahora.hora, uid]
         ),
         q(
           `SELECT m.tipo_animal AS etiqueta, COUNT(*) AS valor FROM mascotas m
@@ -77,12 +78,13 @@ router.get('/dashboard', async (req, res, next) => {
           `SELECT md.id, md.nombre, md.tipo, md.dosis, md.proxima_fecha, md.proxima_hora,
                   md.frecuencia_valor, md.frecuencia_unidad,
                   m.id AS mascota_id, m.nombre AS mascota,
-                  DATEDIFF(md.proxima_fecha, CURDATE()) AS dias
+                  DATEDIFF(md.proxima_fecha, ?) AS dias, u.zona
            FROM medicaciones md JOIN mascotas m ON m.id = md.mascota_id
+           JOIN usuarios u ON u.id = m.usuario_id
            WHERE ${VIVAS} AND md.activo = 1 AND md.proxima_fecha IS NOT NULL
-             AND md.proxima_fecha <= DATE_ADD(CURDATE(), INTERVAL 30 DAY)
+             AND md.proxima_fecha <= DATE_ADD(?, INTERVAL 30 DAY)
            ORDER BY md.proxima_fecha, md.proxima_hora, m.nombre LIMIT 50`,
-          [uid]
+          [hoy, uid, hoy]
         ),
       ]);
 
@@ -95,7 +97,7 @@ router.get('/dashboard', async (req, res, next) => {
       dosisPorMes: meses.map((mes) => ({ etiqueta: mes, valor: porMes.get(mes) || 0 })),
       pesos,
       enfermedadesPorEstado: enfermedades,
-      agenda,
+      agenda: agenda.map((a) => ({ ...a, zona: zonaDe(a) })), // las horas son las del dueño
     });
   } catch (e) {
     next(e);

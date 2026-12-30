@@ -6,10 +6,11 @@ const push = require('./push');
 const { explicarError } = require('../db/errores');
 const { describirFrecuencia } = require('./fechas');
 const { traducir, normalizarIdioma, fechaCorta } = require('./idiomas');
-const { ahoraEn, preferencias, debeAvisar, tocaDosisPorHora, tocaRecordatorioAlta } = require('./avisos');
+const { ahoraDe } = require('../lib/zona');
+const { preferencias, debeAvisar, tocaDosisPorHora, tocaRecordatorioAlta } = require('./avisos');
 
 // Avisos por correo. Cada usuario elige correo, hora y anticipación (services/avisos.js).
-// Cada minuto se revisa a quién le llegó su hora hoy (en TZ_CRON) y se le manda UN correo con
+// Cada minuto se revisa a quién le llegó su hora hoy (en su zona, lib/zona.js) y se le manda UN correo con
 // todas sus dosis por vencer, que quedan marcadas como avisadas.
 // La medicación cada N horas va aparte: un correo cuando llega la hora de cada dosis (contada
 // desde la última aplicación), a la dirección del usuario, y no entra en el resumen diario.
@@ -25,9 +26,8 @@ const porDefecto = () => ({
   hora: config.notificaciones.horaEnvio,
   dias: config.notificaciones.diasAnticipacion,
 });
-const hoyLocal = (momento = new Date()) => ahoraEn(config.notificaciones.tz, momento).fecha;
 
-const COLUMNAS_USUARIO = 'id, email, nombre, estado, aviso_activo, aviso_email, aviso_hora, aviso_dias, aviso_ultimo, idioma';
+const COLUMNAS_USUARIO = 'id, email, nombre, estado, aviso_activo, aviso_email, aviso_hora, aviso_dias, aviso_ultimo, idioma, zona';
 // Los correos salen en el idioma que la persona eligió en la app (usuarios.idioma; NULL = español).
 const idiomaDe = (u) => normalizarIdioma(u && u.idioma) || 'es';
 const TIPOS = { antiparasitario: 'Antiparasitario', vacuna: 'Vacuna', tratamiento: 'Tratamiento', otro: 'Otro' };
@@ -58,24 +58,26 @@ async function pendientesDe(usuarioId, hoy, dias) {
 }
 
 // Dosis cada N horas a las que ya les llegó la hora (de todos, o de un usuario), agrupadas por
-// usuario. La base trae las de ayer y hoy; la hora exacta la decide tocaDosisPorHora (pura).
-async function horariasPendientes(ahora, usuarioId = null) {
+// usuario. La base trae un margen de días que cubre todas las zonas (de UTC-12 a UTC+14); la hora
+// exacta, en la zona de cada dueño, la decide tocaDosisPorHora (pura).
+async function horariasPendientes(momento, usuarioId = null) {
+  const dia = momento.toISOString().slice(0, 10);
   const [rows] = await pool.query(
     `SELECT md.id, md.nombre, md.tipo, md.proxima_fecha, md.proxima_hora, md.dosis,
             md.frecuencia_valor, md.frecuencia_unidad, m.id AS mascota_id, m.nombre AS mascota,
-            u.id AS usuario_id, u.email, u.nombre AS usuario, u.aviso_activo, u.aviso_email, u.idioma
+            u.id AS usuario_id, u.email, u.nombre AS usuario, u.aviso_activo, u.aviso_email, u.idioma, u.zona
      FROM medicaciones md
      JOIN mascotas m ON m.id = md.mascota_id
      JOIN usuarios u ON u.id = m.usuario_id
      WHERE md.activo = 1 AND md.notificado = 0 AND md.frecuencia_unidad = 'horas'
        AND m.activo = 1 AND m.fecha_deceso IS NULL
        AND u.estado = 'activo' AND u.aviso_activo = 1 ${usuarioId ? 'AND u.id = ?' : ''}
-       AND md.proxima_fecha BETWEEN DATE_SUB(?, INTERVAL 1 DAY) AND ?
+       AND md.proxima_fecha BETWEEN DATE_SUB(?, INTERVAL 2 DAY) AND DATE_ADD(?, INTERVAL 1 DAY)
      ORDER BY md.proxima_fecha, md.proxima_hora, m.nombre`,
-    usuarioId ? [usuarioId, ahora.fecha, ahora.fecha] : [ahora.fecha, ahora.fecha]
+    usuarioId ? [usuarioId, dia, dia] : [dia, dia]
   );
   const porUsuario = new Map();
-  for (const r of rows.filter((x) => tocaDosisPorHora(x, ahora))) {
+  for (const r of rows.filter((x) => tocaDosisPorHora(x, ahoraDe(x, momento)))) {
     if (!porUsuario.has(r.usuario_id)) porUsuario.set(r.usuario_id, { usuario: r, items: [] });
     porUsuario.get(r.usuario_id).items.push(r);
   }
@@ -192,7 +194,7 @@ async function avisarHorarias(grupo) {
 }
 
 // Cuentas activas, sin mascotas (propias ni de su familia), a las que todavía no se les recordó.
-async function recordarAltas(ahora, momento) {
+async function recordarAltas(momento) {
   const [cuentas] = await pool.query(
     `SELECT ${COLUMNAS_USUARIO}, DATE_FORMAT(u.creado_en, '%Y-%m-%d') AS creado
      FROM usuarios u
@@ -203,6 +205,7 @@ async function recordarAltas(ahora, momento) {
   let enviados = 0;
   for (const u of cuentas) {
     const pref = preferencias(u, porDefecto());
+    const ahora = ahoraDe(u, momento);
     if (!tocaRecordatorioAlta({ creadoEn: u.creado, yaRecordado: false, mascotas: 0, activo: pref.activo }, pref, ahora)) continue;
     const falla = fallas.get(u.id);
     if (falla && momento.getTime() - falla < REINTENTO_MS) continue;
@@ -237,16 +240,16 @@ function htmlRecordatorioAlta(u) {
   </div>`;
 }
 
-// Revisión periódica (cada minuto): a quién le llegó su hora hoy.
+// Revisión periódica (cada minuto): a quién le llegó su hora hoy, según su zona.
 async function revisar(momento = new Date()) {
   if (!config.mail.configurado) return { enviados: 0, sinCorreo: true };
-  const ahora = ahoraEn(config.notificaciones.tz, momento);
   const [usuarios] = await pool.query(
     `SELECT ${COLUMNAS_USUARIO} FROM usuarios WHERE estado = 'activo' AND aviso_activo = 1`
   );
   let enviados = 0;
   for (const u of usuarios) {
     const pref = preferencias(u, porDefecto());
+    const ahora = ahoraDe(u, momento);
     if (!debeAvisar(pref, ahora)) continue;
     const falla = fallas.get(u.id);
     if (falla && momento.getTime() - falla < REINTENTO_MS) continue;
@@ -264,10 +267,10 @@ async function revisar(momento = new Date()) {
   }
 
   // Primer uso: un único correo a quien entró hace 2 días o más y no cargó ninguna mascota.
-  enviados += await recordarAltas(ahora, momento);
+  enviados += await recordarAltas(momento);
 
   // Cada N horas: a la hora de cada dosis, sin esperar la hora del resumen diario.
-  for (const grupo of await horariasPendientes(ahora)) {
+  for (const grupo of await horariasPendientes(momento)) {
     const uid = grupo.usuario.usuario_id;
     const falla = fallas.get(uid);
     if (falla && momento.getTime() - falla < REINTENTO_MS) continue;
@@ -281,7 +284,7 @@ async function revisar(momento = new Date()) {
       console.error(`[avisos] No se pudo avisar a ${preferencias(grupo.usuario, porDefecto()).destino}: ${explicarError(e)}. Se reintenta en 15 minutos.`);
     }
   }
-  return { enviados, ahora };
+  return { enviados };
 }
 
 // Botón "Notificar": revisa YA las dosis del usuario, sin esperar su hora.
@@ -289,15 +292,16 @@ async function procesar(usuarioId) {
   const u = await cargarUsuario(usuarioId);
   const pref = preferencias(u, porDefecto());
   if (!pref.activo) return { avisos: 0, apagados: true, destino: pref.destino };
-  const ahora = ahoraEn(config.notificaciones.tz);
-  const [horarias] = await horariasPendientes(ahora, u.id);
+  const momento = new Date();
+  const hoy = ahoraDe(u, momento).fecha;
+  const [horarias] = await horariasPendientes(momento, u.id);
   if (!config.mail.configurado) {
-    const items = await pendientesDe(u.id, hoyLocal(), pref.dias);
+    const items = await pendientesDe(u.id, hoy, pref.dias);
     const total = items.length + (horarias ? horarias.items.length : 0);
     console.log(`[mail:simulado] Para: ${pref.destino} | ${total} dosis por vencer (sin cuenta de envío: no se marcan)`);
     return { avisos: total, destinatarios: total ? 1 : 0, destino: pref.destino, simulado: true };
   }
-  const r = await avisarA(u, ahora.fecha);
+  const r = await avisarA(u, hoy);
   const rh = horarias ? await avisarHorarias(horarias) : { avisos: 0 };
   const avisos = r.avisos + rh.avisos;
   return { avisos, destinatarios: avisos ? 1 : 0, destino: r.destino, simulado: false };
@@ -307,7 +311,7 @@ async function procesar(usuarioId) {
 async function enviarPrueba(usuarioId) {
   const u = await cargarUsuario(usuarioId);
   const pref = preferencias(u, porDefecto());
-  const items = await pendientesDe(u.id, hoyLocal(), pref.dias);
+  const items = await pendientesDe(u.id, ahoraDe(u).fecha, pref.dias);
   const idioma = idiomaDe(u);
   await enviar({
     to: pref.destino,
@@ -335,7 +339,7 @@ function iniciarCron() {
   );
   console.log(
     config.mail.configurado
-      ? `[avisos] Activos: cada usuario elige su hora (por defecto ${config.notificaciones.horaEnvio}, ${config.notificaciones.tz}).`
+      ? `[avisos] Activos: cada usuario elige su hora (por defecto ${config.notificaciones.horaEnvio}) y su zona (por defecto ${config.notificaciones.tz}).`
       : '[avisos] Sin cuenta de envío (MAIL_HOST y MAIL_USER en .env): los avisos quedan pendientes hasta configurarla.'
   );
 }

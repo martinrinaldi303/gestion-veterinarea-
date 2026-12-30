@@ -15,7 +15,7 @@ const {
   insertarRegistro,
   sincronizarPeso,
 } = require('../lib/db');
-const { hoyISO } = require('../services/fechas');
+const { ahoraDe, zonaDe } = require('../lib/zona');
 const { datosFicha } = require('../lib/ficha');
 
 const router = express.Router();
@@ -35,9 +35,9 @@ async function cargar(req) {
   return m;
 }
 
-async function nombreDueno(usuarioId) {
-  const [[u]] = await pool.query('SELECT nombre, email FROM usuarios WHERE id = ?', [usuarioId]);
-  return u ? u.nombre || u.email : null;
+async function datosDueno(usuarioId) {
+  const [[u]] = await pool.query('SELECT nombre, email, zona FROM usuarios WHERE id = ?', [usuarioId]);
+  return { nombre: u ? u.nombre || u.email : null, zona: zonaDe(u) };
 }
 
 // Lista de mascotas con resumen (próxima dosis, cantidad de medicaciones/enfermedades)
@@ -70,8 +70,11 @@ router.get('/mascotas/:id', async (req, res, next) => {
   try {
     const m = await cargar(req);
     const { medicaciones, enfermedades, intervenciones, pesos, carnets, aplicaciones } = await datosFicha(pool, m.id);
+    const propia = Number(m.es_dueno) === 1;
+    const dueno = await datosDueno(m.usuario_id);
     res.json({
-      mascota: { ...aPublica(m), es_dueno: Number(m.es_dueno) === 1, dueno: Number(m.es_dueno) === 1 ? null : await nombreDueno(m.usuario_id) },
+      // zona: las horas de la medicación son las del dueño (la ficha calcula "hoy" y "ahora" con ella)
+      mascota: { ...aPublica(m), es_dueno: propia, dueno: propia ? null : dueno.nombre, zona: dueno.zona },
       medicaciones,
       enfermedades,
       intervenciones,
@@ -99,7 +102,7 @@ router.post('/mascotas', async (req, res, next) => {
       const [r] = await insertar(conn, 'mascotas', { usuario_id: req.user.id, ...datos });
       const mascotaId = r.insertId;
       if (datos.peso_kg != null) {
-        await insertar(conn, 'pesos', { mascota_id: mascotaId, fecha: hoyISO(), peso_kg: datos.peso_kg });
+        await insertar(conn, 'pesos', { mascota_id: mascotaId, fecha: ahoraDe(req.user).fecha, peso_kg: datos.peso_kg });
       }
       for (const it of intervenciones) {
         await insertarRegistro(conn, 'intervenciones', mascotaId, it.datos, it.medicaciones);
@@ -130,7 +133,7 @@ router.put('/mascotas/:id', async (req, res, next) => {
     await enTransaccion(async (conn) => {
       await actualizar(conn, 'mascotas', m.id, datos);
       if (nuevoPeso != null && Number(nuevoPeso) !== Number(m.peso_kg)) {
-        await insertar(conn, 'pesos', { mascota_id: m.id, fecha: hoyISO(), peso_kg: nuevoPeso });
+        await insertar(conn, 'pesos', { mascota_id: m.id, fecha: ahoraDe(req.user).fecha, peso_kg: nuevoPeso });
         await sincronizarPeso(conn, m.id);
       }
     });

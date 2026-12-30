@@ -15,8 +15,9 @@
   const fecha = (iso) => Idiomas.fechaCorta(idioma, iso);
   const fechaLarga = (iso) => Idiomas.fechaLarga(idioma, iso);
 
-  function diasHasta(iso) {
-    return iso ? Fechas.diasEntre(Fechas.hoyISO(), String(iso).slice(0, 10)) : null;
+  // zona: la del dueño de la mascota (viene en cada medicación); sin ella, la de la página.
+  function diasHasta(iso, zona) {
+    return iso ? Fechas.diasEntre(Fechas.hoyISO(undefined, zona), String(iso).slice(0, 10)) : null;
   }
 
   function relativo(d) {
@@ -74,11 +75,11 @@
 
   // hora: la de la próxima dosis si es cada N horas (con la hora de esta PC se ve si ya pasó y
   // por cuánto: "Atrasada 3 h" aunque haya sido ayer a la noche).
-  function estadoDosis(proxima, hora) {
-    const d = diasHasta(proxima);
+  function estadoDosis(proxima, hora, zona) {
+    const d = diasHasta(proxima, zona);
     if (d == null) return { clase: 'neutra', texto: t('Sin próxima fecha'), icono: 'remove', dias: null, atrasada: false };
     if (hora && (d === 0 || d === -1)) {
-      const tarde = minutosDe(Fechas.horaActual()) - (minutosDe(hora) + d * 1440);
+      const tarde = minutosDe(Fechas.horaActual(undefined, zona)) - (minutosDe(hora) + d * 1440);
       if (tarde < 0) return { clase: 'aviso', texto: t('Hoy {hora}', { hora }), icono: 'schedule', dias: d, atrasada: false };
       if (tarde < 1440) {
         const texto = tarde < 60 ? t('Atrasada {n} min', { n: tarde }) : t('Atrasada {n} h', { n: Math.floor(tarde / 60) });
@@ -91,8 +92,8 @@
     if (d <= 7) return { clase: 'aviso', texto: d === 1 ? t('Mañana') : t('En {n} días', { n: d }), icono: 'schedule', dias: d, atrasada: false };
     return { clase: 'ok', texto: t('En {n} días', { n: d }), icono: 'event_upcoming', dias: d, atrasada: false };
   }
-  const insigniaDosis = (proxima, hora) => {
-    const e = estadoDosis(proxima, hora);
+  const insigniaDosis = (proxima, hora, zona) => {
+    const e = estadoDosis(proxima, hora, zona);
     return insignia(e.texto, e.clase, e.icono);
   };
 
@@ -761,6 +762,51 @@
     }
   }
 
+  // ---------------------------------------------------------------- zona horaria
+  // La zona de la cuenta (usuarios.zona) decide qué es "hoy" y "ahora" en la app y a qué hora salen
+  // los avisos. La primera vez se guarda la de este dispositivo; después sólo cambia si la persona
+  // la elige en "Configurar avisos" (abrir la app de viaje no corre las dosis).
+  const zonaDelDispositivo = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+  async function sincronizarZona(u) {
+    if (!u.zona) {
+      try {
+        u.zona = (await api('/api/avisos/zona', { metodo: 'PUT', cuerpo: { zona: zonaDelDispositivo() } })).zona;
+      } catch (e) { /* el servidor no la conoce: sigue con la hora del dispositivo */ }
+    }
+    Fechas.usarZona(u.zona);
+  }
+
+  // 'America/Argentina/Buenos_Aires' -> 'Buenos Aires'
+  const ciudadDe = (zona) => zona.split('/').pop().replace(/_/g, ' ');
+
+  // Todas las zonas, por ciudad, con la guardada y la de este dispositivo primero.
+  function opcionesZona(guardada) {
+    const texto = (z) => {
+      const region = z.split('/').slice(0, -1).join('/').replace(/_/g, ' ');
+      let desfase = '';
+      try {
+        const parte = new Intl.DateTimeFormat('en-US', { timeZone: z, timeZoneName: 'shortOffset' }).formatToParts().find((p) => p.type === 'timeZoneName');
+        desfase = ` (${parte.value.replace('GMT', 'UTC')})`;
+      } catch (e) { /* navegador viejo: sin el desfasaje */ }
+      return `${ciudadDe(z)}${region ? `, ${region}` : ''}${desfase}`;
+    };
+    const todas = Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : [];
+    const primeras = [...new Set([guardada, zonaDelDispositivo()])].filter(Fechas.zonaValida);
+    const resto = todas.filter((z) => !primeras.includes(z)).sort((a, b) => ciudadDe(a).localeCompare(ciudadDe(b)));
+    return [...primeras, ...resto].map((z) => [z, texto(z)]);
+  }
+
+  // Aviso para quien cuida la mascota de alguien que está en otra zona: qué hora hay que anotar.
+  // Compara los relojes y no los nombres (Buenos Aires tiene dos nombres para la misma hora).
+  function notaZonaDueno(zona) {
+    const mia = Estado.usuario && Estado.usuario.zona;
+    if (!Fechas.zonaValida(zona) || !Fechas.zonaValida(mia)) return '';
+    const alla = Fechas.ahoraEn(zona);
+    const aca = Fechas.ahoraEn(mia);
+    if (alla.fecha === aca.fecha && alla.hora === aca.hora) return '';
+    return t('Anotá la hora de {ciudad}, la zona de su dueño: ahí ahora son las {hora}.', { ciudad: esc(ciudadDe(zona)), hora: alla.hora });
+  }
+
   // ---------------------------------------------------------------- avisos por correo
   const anticipacion = (dias) => (dias === 0 ? t('el mismo día') : dias === 1 ? t('1 día antes') : t('{n} días antes', { n: dias }));
   const TEXTO_DIAS = { 0: t('El mismo día'), 1: t('1 día antes'), 2: t('{n} días antes', { n: 2 }), 3: t('{n} días antes', { n: 3 }), 7: t('Una semana antes') };
@@ -831,7 +877,9 @@
       email: form.elements.email.value.trim(),
       hora: form.elements.hora.value,
       dias: Number(form.elements.dias.value),
+      zona: form.elements.zona.value,
     });
+    const ayudaZona = (zona) => t('Los avisos y las horas de las dosis usan esta zona. Ahí ahora son las {hora}.', { hora: Fechas.ahoraEn(zona).hora });
     formularioModal({
       titulo: t('Configurar avisos'),
       subtitulo: t('Te mandamos un correo antes de cada dosis, a la dirección y hora que elijas.'),
@@ -846,10 +894,11 @@
           attrs: 'autocomplete="email" maxlength="255"',
           ayuda: t('Si lo dejás vacío, llegan a {correo}.', { correo: esc(a.emailCuenta) }),
         },
-        { nombre: 'hora', etiqueta: t('Hora del aviso'), tipo: 'time', requerido: true, attrs: 'step="300"', ayuda: t('Hora de Argentina. La medicación cada tantas horas avisa aparte, a la hora de cada dosis.') },
+        { nombre: 'hora', etiqueta: t('Hora del aviso'), tipo: 'time', requerido: true, attrs: 'step="300"', ayuda: t('La medicación cada tantas horas avisa aparte, a la hora de cada dosis.') },
         { nombre: 'dias', etiqueta: t('Anticipación'), tipo: 'select', opciones: a.opcionesDias.map((d) => [String(d), TEXTO_DIAS[d] || t('{n} días antes', { n: d })]) },
+        { nombre: 'zona', etiqueta: t('Zona horaria'), tipo: 'select', ancho: 'completo', opciones: opcionesZona(a.zona), ayuda: ayudaZona(a.zona) },
       ],
-      valores: { activo: a.activo ? '1' : '0', email: a.email, hora: a.hora, dias: String(a.dias) },
+      valores: { activo: a.activo ? '1' : '0', email: a.email, hora: a.hora, dias: String(a.dias), zona: a.zona },
       enviar: t('Guardar'),
       alMontar(form) {
         // Con los avisos apagados, el resto de los campos no aplica.
@@ -859,6 +908,9 @@
         };
         form.elements.activo.addEventListener('change', sincronizar);
         sincronizar();
+        form.elements.zona.addEventListener('change', () => {
+          form.querySelector('[data-ayuda="zona"]').textContent = ayudaZona(form.elements.zona.value);
+        });
         // Botón de prueba: guarda lo que está en pantalla y manda un correo de muestra.
         const fila = form.querySelector('[data-cancelar]').parentElement;
         fila.classList.add('flex-wrap'); // en celular los tres botones no entran en una fila
@@ -889,7 +941,9 @@
         });
       },
       alEnviar: async (_, form) => {
-        await api('/api/avisos', { metodo: 'PUT', cuerpo: leer(form) });
+        const nuevo = await api('/api/avisos', { metodo: 'PUT', cuerpo: leer(form) });
+        // Otra zona puede ser otro día: se recarga para que todas las fechas de la pantalla cambien.
+        if (nuevo.zona !== Estado.usuario.zona) return location.reload();
         await cargarAvisos();
         avisar(t('Avisos guardados.'));
       },
@@ -1194,6 +1248,7 @@
     const { user } = await api('/auth/me');
     Estado.usuario = user;
     sincronizarIdioma(user);
+    await sincronizarZona(user);
     pintarUsuario(user);
     iniciarLatido();
     try {
@@ -1207,8 +1262,11 @@
   }
 
   // Modal "Registrar dosis" (lo usan el dashboard, la agenda y la ficha). Resuelve true si se registró.
+  // med.zona: la del dueño de la mascota; la fecha y la hora que se proponen son las de ahí.
   function registrarDosis(med) {
     return new Promise((resolve) => {
+      const hoy = Fechas.hoyISO(undefined, med.zona);
+      const nota = notaZonaDueno(med.zona);
       const frec = Fechas.describirFrecuencia(med.frecuencia_valor, med.frecuencia_unidad);
       // Cada N horas: la próxima se cuenta desde la fecha Y la hora de esta aplicación.
       const porHoras = Boolean(frec) && Fechas.esPorHoras(med.frecuencia_unidad);
@@ -1219,7 +1277,7 @@
           : t('Esta medicación no tiene frecuencia cargada, así que la próxima dosis queda sin fecha.');
       formularioModal({
         titulo: t('Registrar dosis aplicada'),
-        subtitulo: `${esc(med.nombre)}${med.mascota ? ` · ${esc(med.mascota)}` : ''}`,
+        subtitulo: `${esc(med.nombre)}${med.mascota ? ` · ${esc(med.mascota)}` : ''}${nota ? `. ${nota}` : ''}`,
         campos: [
           {
             nombre: 'fecha',
@@ -1227,12 +1285,12 @@
             tipo: 'date',
             requerido: true,
             ancho: porHoras ? '' : 'completo',
-            attrs: `max="${Fechas.hoyISO()}"`,
+            attrs: `max="${hoy}"`,
             ayuda: porHoras ? '' : ayuda,
           },
           ...(porHoras ? [{ nombre: 'hora', etiqueta: t('Hora'), tipo: 'time', requerido: true, ayuda }] : []),
         ],
-        valores: { fecha: Fechas.hoyISO(), hora: Fechas.horaActual() },
+        valores: { fecha: hoy, hora: Fechas.horaActual(undefined, med.zona) },
         enviar: t('Registrar dosis'),
         alCerrar: () => resolve(false),
         alEnviar: async (d) => {
@@ -1251,6 +1309,6 @@
     api, ErrorApi, avisar, abrirModal, confirmar, formularioModal, htmlCampo, abrirMenu, cerrarMenus,
     editorMedicaciones, validarMedicaciones, medicacionesParaEnviar, textoProximaDosis,
     iniciarPagina, marcarNav, recordarMascota, registrarDosis, activarBotonesTema, ponerTema,
-    abrirConfigAvisos,
+    abrirConfigAvisos, notaZonaDueno,
   };
 })();

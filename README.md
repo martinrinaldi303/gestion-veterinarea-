@@ -143,7 +143,8 @@ cargadas como "usuarios de prueba"; para que entre cualquiera hay que **publicar
 
 - si quiere recibirlos o no;
 - a qué **correo** (vacío = el de su cuenta de Google);
-- a qué **hora** (hora de Argentina, `TZ_CRON`);
+- a qué **hora** y en qué **zona horaria** (la primera vez se toma la del dispositivo; sin zona,
+  la de `TZ_CRON`);
 - con cuánta **anticipación**: el mismo día, 1, 2 o 3 días antes, o una semana antes;
 - **Mandarme una prueba**: manda un correo de ejemplo con sus dosis pendientes (uno por minuto).
 
