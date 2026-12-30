@@ -62,7 +62,7 @@
   // ---------------------------------------------------------------- piezas de HTML
   function icono(nombre, clase = '', tam) {
     const estilo = tam ? ` style="font-size:${tam}px"` : '';
-    return `<span class="material-symbols-outlined ${clase}"${estilo} aria-hidden="true">${nombre}</span>`;
+    return `<span translate="no" class="material-symbols-outlined ${clase}"${estilo} aria-hidden="true">${nombre}</span>`;
   }
 
   function insignia(texto, clase = 'neutra', ic) {
@@ -640,7 +640,7 @@
       <div class="h-16 px-4 sm:px-6 lg:px-8 flex items-center gap-3 bg-surface-container-lowest/90 backdrop-blur border-b border-borde no-imprimir">
         <button type="button" class="btn btn-fantasma btn-icono lg:hidden" data-abrir-nav aria-label="${t('Abrir menú')}">${icono('menu')}</button>
         <div class="relative flex-1 min-w-0 max-w-md" data-buscador>
-          <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline pointer-events-none" aria-hidden="true">search</span>
+          <span translate="no" class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline pointer-events-none" aria-hidden="true">search</span>
           <input type="search" class="entrada bg-surface-container-low" style="padding-left:2.5rem" placeholder="${t('Buscar mascota...')}" aria-label="${t('Buscar mascota')}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="resultados-busqueda">
           <div id="resultados-busqueda" class="menu-flotante left-0 right-0 top-full mt-1.5" role="listbox" hidden></div>
         </div>
@@ -735,15 +735,18 @@
   }
 
   // La cuenta guarda el idioma (para los correos y las notificaciones). En un dispositivo donde
-  // nunca se eligió, se usa el de la cuenta; donde sí se eligió, la cuenta pasa a ese.
+  // nunca se eligió, se usa el de la cuenta; donde sí se eligió, la cuenta pasa a ese. El idioma
+  // que se detectó solo (el del navegador) nunca se guarda en la cuenta: sólo una elección.
   function sincronizarIdioma(u) {
     if (!u) return;
-    if (!Idiomas.elegido && u.idioma && u.idioma !== idioma) {
-      try {
-        localStorage.setItem('idioma', u.idioma);
-        location.reload();
-        return;
-      } catch (e) { /* sin almacenamiento: queda el del navegador */ }
+    if (!Idiomas.elegido) {
+      if (u.idioma && u.idioma !== idioma) {
+        try {
+          localStorage.setItem('idioma', u.idioma);
+          location.reload();
+        } catch (e) { /* sin almacenamiento: queda el del navegador */ }
+      }
+      return;
     }
     if (u.idioma !== idioma) {
       api('/api/idioma', { metodo: 'PUT', cuerpo: { idioma } }).catch(() => {});

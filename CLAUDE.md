@@ -198,8 +198,12 @@ Estilo gettext: **el texto en español es la clave** y `services/idiomas.js` tie
 (español -> inglés), `traducir(idioma, texto, {valores})`, las fechas en texto (`fechaCorta`,
 `fechaLarga`, sin `new Date`) y los nombres de meses. Es UMD: el servidor lo sirve como
 `/js/idiomas.js` (`window.Idiomas`), cargado en el `<head>` de cada página antes de Tailwind.
-- **Front**: el idioma es `localStorage.idioma` o, si nunca se eligió, el de `navigator.language`
-  (inglés -> en, cualquier otro -> es). Se pone en `<html lang>` y en la cookie `idioma`. En el JS,
+- **Front**: el idioma es `localStorage.idioma` o, si nunca se eligió, `elegirIdioma(navigator.languages)`:
+  español si el navegador tiene español en cualquier lugar de la lista (muchas PC argentinas tienen
+  inglés primero), inglés si tiene inglés y no español, y si no, español. Se pone en `<html lang>` y en
+  la cookie `idioma`. Lo detectado **nunca** se guarda en la cuenta: sólo lo que se elige con el botón.
+  Todo ícono lleva `translate="no"` (lo pone `UI.icono`): si no, el traductor de Chrome "traduce" el
+  nombre del ícono ("search" -> "BUSCAR") y se ve la palabra gigante en lugar del dibujo. En el JS,
   `t('Texto con {nombre}', { nombre })` y `UI.plural(n, '{n} dosis', '{n} dosis')`. En el HTML fijo,
   `data-t` traduce el contenido del elemento (con los espacios normalizados: la clave es el HTML
   interno en una línea), `data-t-attr="aria-label,placeholder"` los atributos y

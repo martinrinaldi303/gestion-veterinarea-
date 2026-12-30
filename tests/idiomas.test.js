@@ -125,6 +125,9 @@ test('elegir idioma: normalizar y Accept-Language', () => {
   assert.equal(normalizarIdioma(undefined), null);
   assert.equal(desdeAcceptLanguage('en-GB,en;q=0.9'), 'en');
   assert.equal(desdeAcceptLanguage('es-AR,es;q=0.9,en;q=0.8'), 'es');
+  // una PC en inglés que también tiene español: español (el inglés es para quien no lee español)
+  assert.equal(desdeAcceptLanguage('en-US,en;q=0.9,es-419;q=0.8'), 'es');
+  assert.equal(desdeAcceptLanguage('fr-FR,en;q=0.5'), 'en');
   assert.equal(desdeAcceptLanguage('fr-FR'), 'es');
   assert.equal(desdeAcceptLanguage(undefined), 'es');
 });

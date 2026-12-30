@@ -16,10 +16,18 @@
 
   const normalizarIdioma = (i) => (IDIOMAS.includes(String(i || '').slice(0, 2).toLowerCase()) ? String(i).slice(0, 2).toLowerCase() : null);
 
-  // Del encabezado Accept-Language: 'en-US,en;q=0.9' -> 'en'. Sin coincidencia, español.
+  // Idioma por defecto a partir de los idiomas del navegador: español si lo tiene en cualquier lugar
+  // de la lista (aunque el primero sea inglés, como en muchas PC configuradas en inglés), inglés si
+  // tiene inglés y no español, y si no, español. Así el inglés queda para quien no lee español.
+  function elegirIdioma(lista) {
+    const idiomas = (lista || []).map(normalizarIdioma);
+    if (idiomas.includes('es')) return 'es';
+    return idiomas.includes('en') ? 'en' : 'es';
+  }
+
+  // Del encabezado Accept-Language: 'en-US,en;q=0.9' -> 'en'; 'en-US, es;q=0.8' -> 'es'.
   function desdeAcceptLanguage(cabecera) {
-    const partes = String(cabecera || '').split(',').map((p) => p.trim().slice(0, 2).toLowerCase());
-    return partes.find((p) => IDIOMAS.includes(p)) || 'es';
+    return elegirIdioma(String(cabecera || '').split(',').map((p) => p.trim()));
   }
 
   const EN = {
@@ -1002,7 +1010,7 @@
 
   const api = {
     IDIOMAS, NOMBRES, LOCALES, EN, MESES, MESES_CORTOS, DIAS_SEMANA,
-    normalizarIdioma, desdeAcceptLanguage, traducir, fechaCorta, fechaLarga, numero,
+    normalizarIdioma, elegirIdioma, desdeAcceptLanguage, traducir, fechaCorta, fechaLarga, numero,
   };
 
   // En el navegador: el idioma de esta pestaña (elegido, guardado o el del navegador) y t().
@@ -1011,7 +1019,7 @@
     try {
       elegido = normalizarIdioma(localStorage.getItem('idioma'));
     } catch (e) { /* sin almacenamiento */ }
-    const idioma = elegido || normalizarIdioma(navigator.language) || 'es';
+    const idioma = elegido || elegirIdioma(navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language]);
     document.documentElement.lang = idioma;
     // El servidor lo lee de esta cookie cuando el pedido no trae X-Idioma (páginas, redirects).
     const guardarCookie = (i) => {
