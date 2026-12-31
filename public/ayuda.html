@@ -128,7 +128,7 @@
       <h2 id="alta">5. Dar de alta una mascota</h2>
       <p>Desde <strong>Mascotas &gt; Dar de alta</strong> (o el botón del dashboard) se abre un alta guiada en pasos:</p>
       <ol>
-        <li><strong>Sus datos:</strong> nombre, tipo de animal, fecha de nacimiento, peso, alimentación y observaciones. Sólo el nombre y el tipo son obligatorios.</li>
+        <li><strong>Sus datos:</strong> nombre, tipo de animal, fecha de nacimiento, peso, alimentación, alergias y observaciones. Sólo el nombre y el tipo son obligatorios.</li>
         <li><strong>Intervenciones:</strong> por ejemplo, si está castrada, con la fecha si la sabés.</li>
         <li><strong>Enfermedades:</strong> las que tiene o tuvo, y la medicación que le indicaron para cada una.</li>
         <li><strong>Medicación y vacunas:</strong> antiparasitarios, vacunas o tratamientos, con la <strong>última aplicación</strong> y <strong>cada cuánto</strong> va. La próxima dosis aparece calculada en el momento.</li>
@@ -140,7 +140,8 @@
       <p class="nota">¿Alguien de tu familia ya cargó a la mascota? No la cargues de nuevo: pedile que te sume (ver <a href="#familia">Familia</a>).</p>
 
       <h2 id="ficha">6. La ficha de la mascota</h2>
-      <p>Tocando una mascota se abre su ficha (el historial sanitario). Arriba tiene su foto, su edad, su peso actual y su alimentación. Para cambiar la foto, tocala.</p>
+      <p>Tocando una mascota se abre su ficha (el historial sanitario). Arriba tiene su foto, su edad, su peso actual, su alimentación y sus alergias. Para cambiar la foto, tocala.</p>
+      <p class="nota">Si cargás sus <strong>alergias</strong>, aparecen en rojo en la ficha y cada vez que alguien le da o le carga un remedio. Es un recordatorio: Mi Fauna no controla si un remedio tiene algo que le hace mal.</p>
       <p>Las pestañas ordenan la información:</p>
       <ul>
         <li><strong>Historial completo:</strong> todo junto.</li>
@@ -163,7 +164,7 @@
       <ul>
         <li><strong>Cada cuánto:</strong> en horas, días, semanas, meses o años. Por ejemplo, una pipeta cada 1 mes, una vacuna cada 1 año o un antibiótico cada 8 horas.</li>
         <li><strong>Cada N horas:</strong> se carga también la <strong>hora</strong> de la última aplicación, y la próxima se cuenta desde ahí. El botón <strong>Ahora</strong> completa la fecha y la hora actuales.</li>
-        <li><strong>Registrar dosis:</strong> cuando se la das, tocá <strong>Registrar</strong> y confirmá la fecha (y la hora, si es cada N horas). Queda en el historial y la próxima se reprograma sola.</li>
+        <li><strong>Registrar dosis:</strong> cuando se la das, tocá <strong>Registrar</strong> y confirmá la fecha (y la hora, si es cada N horas). Queda en el historial con el <strong>nombre de quien la registró</strong>, y la próxima se reprograma sola.</li>
       </ul>
       <p>
         La sección <strong>Medicación y vacunas</strong> del menú junta las dosis de todas tus
@@ -193,7 +194,7 @@
         por dispositivo: si usás el celular y la computadora, activalo en los dos. En el iPhone,
         primero instalá la app (paso 2) y abrila desde su ícono.
       </p>
-      <p class="nota">Las notificaciones también le llegan a tu familia, si la sumaste y la activó en su dispositivo.</p>
+      <p class="nota">Cada persona que cuida a la mascota recibe sus propios avisos, por correo y en su dispositivo, con la hora y la anticipación que ella elija. Si vos apagás los tuyos, a los demás les siguen llegando.</p>
 
       <h2 id="familia">9. Familia: compartir el cuidado</h2>
       <p>
@@ -209,8 +210,19 @@
       <ul>
         <li>Los cuidadores pueden ver todo, cargar datos, registrar dosis y subir fotos o carnets.</li>
         <li>Sólo el dueño puede dar de baja a la mascota, registrar su deceso, compartirla por link y sumar o quitar personas.</li>
+        <li>Los cuidadores reciben los avisos de las mascotas que cuidan, y nunca los de otras.</li>
+        <li>En la ficha se ve <strong>quién registró cada dosis</strong>.</li>
         <li>Un cuidador puede salirse cuando quiera, desde <strong>Familia</strong> o desde <strong>Más acciones &gt; Dejar de cuidarla</strong>.</li>
       </ul>
+
+      <h3>Si tenés un refugio o trabajás con hogares de tránsito</h3>
+      <p>
+        Cargá los animales desde <strong>una sola cuenta</strong>, la del refugio, y en la ficha de cada
+        uno sumá en <strong>Familia</strong> el correo del hogar que lo tiene. Cada hogar entra con su
+        cuenta y ve sólo los animales que le asignaste; desde la cuenta del refugio los ves todos, con las
+        dosis que registró cada uno. Cuando un animal cambia de hogar, quitás a uno y sumás al otro: la
+        historia queda en la ficha.
+      </p>
 
       <h2 id="compartir">10. Compartir la ficha por link o QR</h2>
       <p>
@@ -219,7 +231,7 @@
       </p>
       <ul>
         <li><strong>Carnet de vacunación:</strong> las vacunas, sus fechas y el carnet escaneado.</li>
-        <li><strong>Ficha completa:</strong> además, la medicación, las enfermedades, las intervenciones, el peso y las observaciones.</li>
+        <li><strong>Ficha completa:</strong> además, la medicación, las enfermedades, las intervenciones, el peso, las alergias y las observaciones.</li>
       </ul>
       <p>
         Lo mandás por WhatsApp, copiás el link o descargás el QR para imprimirlo. Quien lo abre lo ve
@@ -237,6 +249,7 @@
         <li>"¿Qué dosis están atrasadas?"</li>
         <li>"¿Cuánto pesa Rocky?"</li>
         <li>"Contame de Michi"</li>
+        <li>"¿Quién tiene alergias?"</li>
         <li>"Dosis aplicadas por mes"</li>
       </ul>
       <p>Escribí <strong>ayuda</strong> para ver todo lo que sabe responder. El asistente sólo usa los datos que cargaste: no inventa ni consulta servicios externos.</p>
@@ -384,7 +397,7 @@
       <h2 id="alta">5. Adding a pet</h2>
       <p>From <strong>Pets &gt; Add</strong> (or the dashboard button) a step-by-step guide opens:</p>
       <ol>
-        <li><strong>Their details:</strong> name, kind of animal, date of birth, weight, food and notes. Only the name and the kind are required.</li>
+        <li><strong>Their details:</strong> name, kind of animal, date of birth, weight, food, allergies and notes. Only the name and the kind are required.</li>
         <li><strong>Procedures:</strong> for example, whether they are spayed or neutered, with the date if you know it.</li>
         <li><strong>Conditions:</strong> the ones they have or had, and the medication prescribed for each one.</li>
         <li><strong>Medication and vaccines:</strong> parasite control, vaccines or treatments, with the <strong>last dose</strong> and <strong>how often</strong> it goes. The next dose shows up calculated right away.</li>
@@ -396,7 +409,8 @@
       <p class="nota">Has someone in your family already added the pet? Don't add it again: ask them to add you (see <a href="#familia">Family</a>).</p>
 
       <h2 id="ficha">6. The pet's record</h2>
-      <p>Tapping a pet opens its record (the health record). At the top are its photo, its age, its current weight and its food. To change the photo, tap it.</p>
+      <p>Tapping a pet opens its record (the health record). At the top are its photo, its age, its current weight, its food and its allergies. To change the photo, tap it.</p>
+      <p class="nota">If you add its <strong>allergies</strong>, they show up in red in the record and every time someone gives or adds a medicine. It is a reminder: Mi Fauna does not check whether a medicine contains something harmful to them.</p>
       <p>The tabs organize the information:</p>
       <ul>
         <li><strong>Full history:</strong> everything together.</li>
@@ -419,7 +433,7 @@
       <ul>
         <li><strong>How often:</strong> in hours, days, weeks, months or years. For example, a flea treatment every 1 month, a vaccine every 1 year or an antibiotic every 8 hours.</li>
         <li><strong>Every N hours:</strong> you also enter the <strong>time</strong> of the last dose, and the next one is counted from there. The <strong>Now</strong> button fills in the current date and time.</li>
-        <li><strong>Log dose:</strong> when you give it, tap <strong>Log</strong> and confirm the date (and the time, if it goes every N hours). It is saved in the history and the next one is rescheduled on its own.</li>
+        <li><strong>Log dose:</strong> when you give it, tap <strong>Log</strong> and confirm the date (and the time, if it goes every N hours). It is saved in the history with the <strong>name of whoever logged it</strong>, and the next one is rescheduled on its own.</li>
       </ul>
       <p>
         The <strong>Medication and vaccines</strong> section of the menu gathers the doses of all your
@@ -449,7 +463,7 @@
         notification. It is turned on per device: if you use your phone and your computer, turn it on
         in both. On an iPhone, first install the app (step 2) and open it from its icon.
       </p>
-      <p class="nota">Notifications also reach your family, if you added them and they turned them on in their device.</p>
+      <p class="nota">Each person who looks after the pet gets their own reminders, by email and on their device, at the time and as far ahead as they choose. If you turn yours off, everyone else still gets theirs.</p>
 
       <h2 id="familia">9. Family: sharing the care</h2>
       <p>
@@ -465,8 +479,19 @@
       <ul>
         <li>Caregivers can see everything, add data, log doses and upload photos or cards.</li>
         <li>Only the owner can archive the pet, record its death, share it by link and add or remove people.</li>
+        <li>Caregivers get reminders for the pets they look after, and never for others.</li>
+        <li>The record shows <strong>who logged each dose</strong>.</li>
         <li>A caregiver can leave whenever they want, from <strong>Family</strong> or from <strong>More actions &gt; Stop looking after this pet</strong>.</li>
       </ul>
+
+      <h3>If you run a rescue or work with foster homes</h3>
+      <p>
+        Add the animals from <strong>a single account</strong>, the rescue's, and in each one's record add
+        the email of its foster home under <strong>Family</strong>. Each foster home signs in with its own
+        account and only sees the animals you assigned to it; from the rescue's account you see all of
+        them, with the doses each home logged. When an animal moves to another home, remove one and add
+        the other: the history stays in the record.
+      </p>
 
       <h2 id="compartir">10. Sharing the record by link or QR</h2>
       <p>
@@ -475,7 +500,7 @@
       </p>
       <ul>
         <li><strong>Vaccination card:</strong> the vaccines, their dates and the scanned card.</li>
-        <li><strong>Full record:</strong> also the medication, conditions, procedures, weight and notes.</li>
+        <li><strong>Full record:</strong> also the medication, conditions, procedures, weight, allergies and notes.</li>
       </ul>
       <p>
         You send it by WhatsApp, copy the link or download the QR to print it. Whoever opens it sees it
@@ -493,6 +518,7 @@
         <li>"Which doses are overdue?"</li>
         <li>"How much does Rocky weigh?"</li>
         <li>"Tell me about Michi"</li>
+        <li>"Who has allergies?"</li>
         <li>"Doses given per month"</li>
       </ul>
       <p>Type <strong>help</strong> to see everything it can answer. The assistant only uses the data you added: it doesn't make anything up or ask outside services.</p>

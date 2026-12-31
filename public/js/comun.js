@@ -807,6 +807,13 @@
     return t('Anotá la hora de {ciudad}, la zona de su dueño: ahí ahora son las {hora}.', { ciudad: esc(ciudadDe(zona)), hora: alla.hora });
   }
 
+  // Alergias de la mascota, para que estén a la vista justo al dar o cargar un remedio. '' si no hay.
+  // Son <span> para poder ir en el subtítulo de un modal (un <p>).
+  function notaAlergias(alergias) {
+    if (!alergias) return '';
+    return `<span class="flex items-start gap-2 mt-2 px-3 py-2 rounded-lg bg-error/10 text-error text-body-sm font-medium">${icono('warning', 'mt-px', 18)}<span class="min-w-0 break-words">${t('Alergias: {lista}', { lista: esc(alergias) })}</span></span>`;
+  }
+
   // ---------------------------------------------------------------- avisos por correo
   const anticipacion = (dias) => (dias === 0 ? t('el mismo día') : dias === 1 ? t('1 día antes') : t('{n} días antes', { n: dias }));
   const TEXTO_DIAS = { 0: t('El mismo día'), 1: t('1 día antes'), 2: t('{n} días antes', { n: 2 }), 3: t('{n} días antes', { n: 3 }), 7: t('Una semana antes') };
@@ -882,7 +889,7 @@
     const ayudaZona = (zona) => t('Los avisos y las horas de las dosis usan esta zona. Ahí ahora son las {hora}.', { hora: Fechas.ahoraEn(zona).hora });
     formularioModal({
       titulo: t('Configurar avisos'),
-      subtitulo: t('Te mandamos un correo antes de cada dosis, a la dirección y hora que elijas.'),
+      subtitulo: t('Te mandamos un correo antes de cada dosis, a la dirección y hora que elijas. Vale para tus mascotas y para las que cuidás.'),
       campos: [
         { nombre: 'activo', etiqueta: t('Avisos por correo'), tipo: 'select', ancho: 'completo', opciones: [['1', t('Sí, mandame avisos')], ['0', t('No, no quiero avisos')]] },
         {
@@ -1180,7 +1187,7 @@
   async function abrirAvisosPush() {
     const modal = abrirModal({
       titulo: t('Avisos en este dispositivo'),
-      subtitulo: t('Te llega una notificación cuando se acerca una dosis o cuando es la hora de darla, además del correo. También le llega a tu familia, si la sumaste.'),
+      subtitulo: t('Te llega una notificación cuando se acerca una dosis o cuando es la hora de darla, además del correo. Cada persona de tu familia activa los suyos en su dispositivo.'),
       cuerpo: '<div data-panel-push></div>',
     });
     const raiz = modal.cuerpo.querySelector('[data-panel-push]');
@@ -1277,7 +1284,7 @@
           : t('Esta medicación no tiene frecuencia cargada, así que la próxima dosis queda sin fecha.');
       formularioModal({
         titulo: t('Registrar dosis aplicada'),
-        subtitulo: `${esc(med.nombre)}${med.mascota ? ` · ${esc(med.mascota)}` : ''}${nota ? `. ${nota}` : ''}`,
+        subtitulo: `${esc(med.nombre)}${med.mascota ? ` · ${esc(med.mascota)}` : ''}${nota ? `. ${nota}` : ''}${notaAlergias(med.alergias)}`,
         campos: [
           {
             nombre: 'fecha',
@@ -1309,6 +1316,6 @@
     api, ErrorApi, avisar, abrirModal, confirmar, formularioModal, htmlCampo, abrirMenu, cerrarMenus,
     editorMedicaciones, validarMedicaciones, medicacionesParaEnviar, textoProximaDosis,
     iniciarPagina, marcarNav, recordarMascota, registrarDosis, activarBotonesTema, ponerTema,
-    abrirConfigAvisos, notaZonaDueno,
+    abrirConfigAvisos, notaZonaDueno, notaAlergias,
   };
 })();

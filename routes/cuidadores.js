@@ -79,6 +79,7 @@ router.post('/mascotas/:id/cuidadores', async (req, res, next) => {
               <p style="margin:0;color:#006b54;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase">Mi Fauna</p>
               <h1 style="font-size:20px;margin:12px 0">${t('{quien} te sumó para cuidar a {mascota}', { quien, mascota: escHtml(m.nombre) })}</h1>
               <p style="color:#3e4944;font-size:14px;line-height:1.6">${t('Vas a poder ver su ficha, su medicación y sus vacunas, y registrar las dosis que le des. Así nadie se la da dos veces.')}</p>
+              <p style="color:#3e4944;font-size:14px;line-height:1.6">${t('También te vamos a avisar por correo cuando le toque una dosis. Lo podés cambiar o apagar en Recordatorios &gt; Configurar avisos.')}</p>
               <p style="color:#3e4944;font-size:14px;line-height:1.6">${t('Entrá con tu cuenta de Google de este correo ({correo}):', { correo: escHtml(email) })}</p>
               <p><a href="${config.baseUrl}/" style="display:inline-block;background:#006b54;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600">${t('Abrir Mi Fauna')}</a></p>
             </div>

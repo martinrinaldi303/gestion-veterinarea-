@@ -63,6 +63,8 @@
       <dl class="grid grid-cols-2 gap-4">
         ${fila(t('Peso actual'), m.peso_kg != null ? `<span class="num">${kg(m.peso_kg)}</span>` : '—')}
         ${fila(t('Alimentación'), esc(m.tipo_alimento) || '—')}
+        <div class="col-span-2"><dt class="etiqueta">${t('Alergias')}</dt>
+          <dd class="text-body-md mt-1 whitespace-pre-line break-words ${m.alergias ? 'px-3 py-2 rounded-lg bg-error/10 text-error font-medium' : ''}">${m.alergias ? esc(m.alergias) : t('Sin alergias cargadas.')}</dd></div>
         <div class="col-span-2"><dt class="etiqueta">${t('Observaciones')}</dt>
           <dd class="text-body-md mt-1 whitespace-pre-line">${m.notas ? esc(m.notas) : t('Sin observaciones.')}</dd></div>
       </dl>

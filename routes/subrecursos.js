@@ -30,9 +30,9 @@ const RECURSOS = {
     preparar: prepararMedicacion,
     // la primera aplicación también queda en el historial de dosis (insertarMedicacion), y la
     // enfermedad o intervención a la que se asocia tiene que ser de la misma mascota
-    crear: async (conn, mascotaId, datos) => {
+    crear: async (conn, mascotaId, datos, usuarioId) => {
       await validarVinculo(conn, mascotaId, datos);
-      return insertarMedicacion(conn, { mascota_id: mascotaId, ...datos });
+      return insertarMedicacion(conn, { mascota_id: mascotaId, ...datos }, usuarioId);
     },
     validarEdicion: (db, actual, datos) => validarVinculo(db, actual.mascota_id, datos, actual),
     reiniciarAviso: true, // si cambia la próxima dosis, vuelve a quedar pendiente de mail
@@ -59,8 +59,8 @@ for (const [tabla, def] of Object.entries(RECURSOS)) {
 
       const id = await enTransaccion(async (conn) => {
         const nuevo = def.crear
-          ? await def.crear(conn, m.id, datos)
-          : await insertarRegistro(conn, tabla, m.id, datos, medicaciones);
+          ? await def.crear(conn, m.id, datos, req.user.id)
+          : await insertarRegistro(conn, tabla, m.id, datos, medicaciones, req.user.id);
         if (def.sincronizarPeso) await sincronizarPeso(conn, m.id);
         return nuevo;
       });
@@ -142,7 +142,7 @@ router.post('/medicaciones/:id/aplicar', async (req, res, next) => {
       : { fecha_aplicacion: med.fecha_aplicacion, hora_aplicacion: med.hora_aplicacion, proxima_fecha: med.proxima_fecha, proxima_hora: med.proxima_hora };
 
     await enTransaccion(async (conn) => {
-      await insertar(conn, 'dosis_aplicadas', { medicacion_id: id, fecha: aplicada, hora: horaAplicada });
+      await insertar(conn, 'dosis_aplicadas', { medicacion_id: id, fecha: aplicada, hora: horaAplicada, usuario_id: req.user.id });
       if (moverPlan) await actualizar(conn, 'medicaciones', id, plan, ['notificado = 0']);
     });
     res.json({ ok: true, ...plan });
@@ -156,7 +156,7 @@ router.get('/medicaciones', async (req, res, next) => {
   try {
     const tipo = TIPOS_MEDICACION.includes(req.query.tipo) ? req.query.tipo : null;
     const [rows] = await pool.query(
-      `SELECT md.*, m.nombre AS mascota, DATEDIFF(md.proxima_fecha, ?) AS dias, u.zona,
+      `SELECT md.*, m.nombre AS mascota, m.alergias, DATEDIFF(md.proxima_fecha, ?) AS dias, u.zona,
          e.nombre AS enfermedad, i.nombre AS intervencion
        FROM medicaciones md JOIN mascotas m ON m.id = md.mascota_id
        JOIN usuarios u ON u.id = m.usuario_id

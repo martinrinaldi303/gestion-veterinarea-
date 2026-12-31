@@ -154,7 +154,7 @@
     const prox = proximasDosis()[0];
 
     return `<section class="tarjeta p-5 flex flex-col xl:flex-row gap-5">
-      <div class="flex flex-col sm:flex-row items-start sm:items-center gap-4 xl:min-w-[340px]">
+      <div class="flex flex-col sm:flex-row items-start sm:items-center gap-4 xl:w-[340px] xl:shrink-0">
         <div class="relative w-28 h-28 sm:w-32 sm:h-32 shrink-0 rounded-xl overflow-hidden bg-surface-container-high group">
           ${
             m.foto_url
@@ -171,7 +171,7 @@
         <div class="min-w-0">
           <h1 class="text-headline-xl break-words">${esc(m.nombre)}</h1>
           <p class="text-body-md text-on-surface-variant mt-0.5">${esc(t(m.tipo_animal))}${edad ? ` · ${edad}` : ''}${castrado ? ` · ${t('Castrado/a')}` : ''}</p>
-          <div class="flex flex-wrap gap-1.5 mt-3">${insignias.join('')}</div>
+          <div class="flex flex-wrap gap-1.5 mt-3 [&>*]:max-w-full [&>*]:!whitespace-normal">${insignias.join('')}</div>
         </div>
       </div>
 
@@ -193,6 +193,12 @@
         <div class="col-span-2 md:col-span-1">
           <dt class="etiqueta">${t('Alimentación')}</dt>
           <dd class="text-body-md font-medium mt-0.5 break-words">${esc(m.tipo_alimento) || '—'}</dd>
+        </div>
+        <div class="col-span-2 md:col-span-3">
+          <dt class="etiqueta">${t('Alergias')}</dt>
+          <dd class="mt-1 flex items-start gap-2 px-3 py-2 rounded-lg text-body-sm ${m.alergias ? 'bg-error/10 text-error' : 'bg-surface-container-lowest'}" data-alergias>
+            ${icono(m.alergias ? 'warning' : 'info', m.alergias ? 'mt-px' : 'text-secondary mt-px', 16)}<span class="font-medium whitespace-pre-line min-w-0 break-words">${m.alergias ? esc(m.alergias) : t('Sin alergias cargadas.')}</span>
+          </dd>
         </div>
         <div class="col-span-2 md:col-span-3">
           <dt class="etiqueta">${t('Observaciones')}</dt>
@@ -319,6 +325,14 @@
     return `${icono('schedule_send', 'text-tertiary', 16)}<span>${av ? t('Se avisa {cuando}, {hora} hs', { cuando, hora: esc(av.hora) }) : t('Se avisa {cuando}', { cuando })}</span>`;
   }
 
+  // Quién anotó una dosis. Las de antes de guardar este dato no lo tienen.
+  const registradaPor = (a) =>
+    a && a.registrada_por ? `<span class="block text-body-sm text-on-surface-variant break-words">${t('La registró {nombre}', { nombre: esc(a.registrada_por) })}</span>` : '';
+
+  // La dosis del historial que corresponde a la última aplicación del plan (la más nueva si hay dos iguales).
+  const ultimaDosis = (md) =>
+    F.aplicaciones.find((a) => a.medicacion_id === md.id && a.fecha === md.fecha_aplicacion && (a.hora || null) === (md.hora_aplicacion || null));
+
   function tarjetaMedicacion(md) {
     const frec = Fechas.describirFrecuencia(md.frecuencia_valor, md.frecuencia_unidad);
     const para = paraQue(md);
@@ -336,7 +350,7 @@
       </div>
       <dl class="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 rounded-lg bg-surface-container-lowest">
         <div><dt class="etiqueta">${t('Dosis / frecuencia')}</dt><dd class="text-label-md mt-1">${esc(md.dosis) || '—'}${frec ? `<span class="block text-body-sm text-on-surface-variant">${frec}</span>` : ''}</dd></div>
-        <div><dt class="etiqueta">${t('Última aplicación')}</dt><dd class="text-label-md mt-1 num">${fechaYHora(md.fecha_aplicacion, md.hora_aplicacion)}</dd></div>
+        <div><dt class="etiqueta">${t('Última aplicación')}</dt><dd class="text-label-md mt-1 num">${fechaYHora(md.fecha_aplicacion, md.hora_aplicacion)}</dd>${registradaPor(ultimaDosis(md))}</div>
         <div><dt class="etiqueta">${t('Próxima dosis')}</dt><dd class="mt-1 flex flex-col items-start gap-1">${md.proxima_fecha ? `<span class="text-label-md num">${fechaYHora(md.proxima_fecha, md.proxima_hora)}</span>` : ''}${insigniaDosis(md.proxima_fecha, md.proxima_hora)}</dd></div>
         <div><dt class="etiqueta">${t('Aviso por correo')}</dt><dd class="mt-1 text-body-sm flex items-start gap-1.5">${estadoAviso(md)}</dd></div>
       </dl>
@@ -527,7 +541,7 @@
       ? `<ul class="flex flex-col divide-y divide-borde text-body-sm">${lista
           .map(
             (a) => `<li class="py-2 flex items-start gap-2">${icono(ICONO_TIPO[a.tipo] || 'medication', 'text-on-surface-variant mt-px', 16)}
-              <span class="flex-1 min-w-0 break-words">${esc(a.nombre)}</span><span class="num text-on-surface-variant shrink-0">${fechaYHora(a.fecha, a.hora)}</span></li>`
+              <span class="flex-1 min-w-0 break-words">${esc(a.nombre)}${registradaPor(a)}</span><span class="num text-on-surface-variant shrink-0">${fechaYHora(a.fecha, a.hora)}</span></li>`
           )
           .join('')}</ul>`
       : vacio(t('Todavía no hay dosis aplicadas.'));
@@ -555,6 +569,7 @@
       { nombre: 'fecha_nacimiento', etiqueta: t('Fecha de nacimiento'), tipo: 'date', attrs: `max="${Fechas.hoyISO()}"` },
       { nombre: 'peso_kg', etiqueta: t('Peso (kg)'), tipo: 'number', attrs: 'min="0.01" max="999" step="0.01" inputmode="decimal"', ayuda: t('Si cambia, se agrega al historial de peso con la fecha de hoy.') },
       { nombre: 'tipo_alimento', etiqueta: t('Alimento'), ancho: 'completo', attrs: 'maxlength="160"' },
+      { nombre: 'alergias', etiqueta: t('Alergias'), ancho: 'completo', placeholder: t('Ej.: penicilina, pollo'), attrs: 'maxlength="500"', ayuda: t('Se muestran cada vez que le das o le cargás un remedio.') },
       { nombre: 'notas', etiqueta: t('Observaciones'), tipo: 'textarea', ancho: 'completo' },
     ];
     if (m.fecha_deceso) campos.push({ nombre: 'fecha_deceso', etiqueta: t('Fecha de deceso'), tipo: 'date', attrs: `max="${Fechas.hoyISO()}"` });
@@ -589,7 +604,7 @@
 
     formularioModal({
       titulo: reg ? t('Editar {nombre}', { nombre: reg.nombre }) : esVacuna ? t('Agregar vacuna') : destino ? t('Agregar medicación para {nombre}', { nombre: destino.nombre }) : t('Agregar medicación'),
-      subtitulo: `${t('Con "cada cuánto" la próxima dosis se cuenta desde la última aplicación y te avisamos por correo.')} ${UI.notaZonaDueno(F.mascota.zona)}`,
+      subtitulo: `${t('Con "cada cuánto" la próxima dosis se cuenta desde la última aplicación y te avisamos por correo.')} ${UI.notaZonaDueno(F.mascota.zona)}${UI.notaAlergias(F.mascota.alergias)}`,
       campos: [
         { nombre: 'tipo', etiqueta: t('Tipo'), tipo: 'select', opciones: [['antiparasitario', t('Antiparasitario')], ['vacuna', t('Vacuna')], ['tratamiento', t('Tratamiento')], ['otro', t('Otro')]] },
         { nombre: 'nombre', etiqueta: esVacuna ? t('Vacuna') : t('Medicamento'), requerido: true, placeholder: esVacuna ? t('Ej.: Antirrábica, Quíntuple') : r.vinculo ? t('Ej.: Amoxicilina, Meloxicam') : t('Ej.: Bravecto, Pipeta'), attrs: 'maxlength="160"' },
@@ -680,7 +695,7 @@
       opciones: {
         ancho: true,
         extra: `<div class="flex flex-col gap-3 pt-4 border-t border-borde">
-          <div><p class="rotulo">${t('Medicación')}</p><p class="ayuda mt-1">${ayuda}</p></div>
+          <div><p class="rotulo">${t('Medicación')}</p><p class="ayuda mt-1">${ayuda}</p>${UI.notaAlergias(F.mascota.alergias)}</div>
           <div data-meds></div>
         </div>`,
         alMontar: (form) =>
@@ -860,7 +875,7 @@
           <input id="fam-email" name="email" type="email" required autocomplete="off" placeholder="nombre@gmail.com" class="entrada"></div>
           <button type="submit" class="btn btn-primario sm:self-end">${icono('person_add')}${t('Sumar')}</button>
         </form>
-        <p class="text-body-sm text-on-surface-variant mt-3">${t('Le llega un correo de invitación. Entra con Google usando ese correo y ya ve la mascota en su lista.')}</p>` : ''}`;
+        <p class="text-body-sm text-on-surface-variant mt-3">${t('Le llega un correo de invitación. Entra con Google usando ese correo y ya ve la mascota en su lista. También le avisamos cuando le toque una dosis.')}</p>` : ''}`;
       const form = raiz.querySelector('[data-sumar]');
       if (form) {
         form.addEventListener('submit', async (e) => {
@@ -1182,7 +1197,7 @@
     else if (d.agregar) abrirFormulario(d.agregar);
     else if (d.aplicar) {
       const med = buscarRegistro('medicaciones', d.aplicar);
-      if (med && (await registrarDosis({ ...med, mascota: F.mascota.nombre, zona: F.mascota.zona }))) await cargar();
+      if (med && (await registrarDosis({ ...med, mascota: F.mascota.nombre, zona: F.mascota.zona, alergias: F.mascota.alergias }))) await cargar();
     } else if (d.editarReg) {
       const [tabla, rid] = d.editarReg.split(':');
       abrirFormulario(tabla, buscarRegistro(tabla, rid));

@@ -6,14 +6,19 @@ const push = require('./push');
 const { explicarError } = require('../db/errores');
 const { describirFrecuencia } = require('./fechas');
 const { traducir, normalizarIdioma, fechaCorta } = require('./idiomas');
-const { ahoraDe } = require('../lib/zona');
-const { preferencias, debeAvisar, tocaDosisPorHora, tocaRecordatorioAlta } = require('./avisos');
+const { ahoraDe, mismaHora, ciudadDe } = require('../lib/zona');
+const { preferencias, debeAvisar, tocaDosisPorHora, claveDosis, faltaAvisar, tocaRecordatorioAlta } = require('./avisos');
 
 // Avisos por correo. Cada usuario elige correo, hora y anticipación (services/avisos.js).
 // Cada minuto se revisa a quién le llegó su hora hoy (en su zona, lib/zona.js) y se le manda UN correo con
 // todas sus dosis por vencer, que quedan marcadas como avisadas.
 // La medicación cada N horas va aparte: un correo cuando llega la hora de cada dosis (contada
 // desde la última aplicación), a la dirección del usuario, y no entra en el resumen diario.
+//
+// Cada persona recibe SU aviso, con sus preferencias y sólo con las mascotas que ve: las propias y las
+// que cuida (acceso_mascotas). Un refugio tiene animales en varios hogares: el aviso de uno nunca nombra
+// al animal de otro, y que el dueño apague los suyos no deja sin aviso a quien los cuida. La marca de
+// "ya avisada" también es de cada uno: medicaciones.notificado (dueño) y avisos_cuidador (cuidadores).
 //
 // Sin cuenta de envío (MAIL_HOST + MAIL_USER) no se manda ni se marca nada: las dosis quedan
 // pendientes y salen solas cuando se configure el correo.
@@ -37,15 +42,25 @@ async function cargarUsuario(id) {
   return r[0] || null;
 }
 
-// Dosis del usuario con próxima fecha entre hoy y hoy + días (fecha local, no la del server MySQL).
-// Sin las de cada N horas, que se avisan a su hora (horariasPendientes).
+// Cada dosis con lo que hace falta para avisarle a una persona (alias `a`: su acceso a la mascota).
+// `dueno` viene sólo si la mascota es de otro; `avisada`, la última dosis que se le avisó a un cuidador.
+const COLUMNAS_DOSIS = `md.id, md.nombre, md.tipo, md.proxima_fecha, md.proxima_hora, md.dosis,
+            md.frecuencia_valor, md.frecuencia_unidad, md.notificado, m.id AS mascota_id, m.nombre AS mascota,
+            a.es_dueno, IF(a.es_dueno = 1, NULL, COALESCE(d.nombre, d.email)) AS dueno, d.zona AS zona_dueno,
+            ac.proxima AS avisada`;
+const TABLAS_DOSIS = `medicaciones md
+     JOIN mascotas m ON m.id = md.mascota_id
+     JOIN usuarios d ON d.id = m.usuario_id
+     JOIN acceso_mascotas a ON a.mascota_id = m.id
+     LEFT JOIN avisos_cuidador ac ON ac.medicacion_id = md.id AND ac.usuario_id = a.usuario_id`;
+
+// Dosis de las mascotas que ve el usuario con próxima fecha entre hoy y hoy + días (fecha local, no la
+// del server MySQL). Sin las de cada N horas, que se avisan a su hora (horariasPendientes).
 async function pendientesDe(usuarioId, hoy, dias) {
   const [rows] = await pool.query(
-    `SELECT md.id, md.nombre, md.tipo, md.proxima_fecha, md.proxima_hora, md.dosis,
-            md.frecuencia_valor, md.frecuencia_unidad, m.id AS mascota_id, m.nombre AS mascota
-     FROM medicaciones md
-     JOIN mascotas m ON m.id = md.mascota_id
-     WHERE m.usuario_id = ? AND md.activo = 1 AND md.notificado = 0
+    `SELECT ${COLUMNAS_DOSIS}
+     FROM ${TABLAS_DOSIS}
+     WHERE a.usuario_id = ? AND md.activo = 1
        AND m.activo = 1 AND m.fecha_deceso IS NULL
        AND md.proxima_fecha IS NOT NULL
        AND (md.frecuencia_unidad IS NULL OR md.frecuencia_unidad <> 'horas')
@@ -54,22 +69,20 @@ async function pendientesDe(usuarioId, hoy, dias) {
      ORDER BY md.proxima_fecha, m.nombre`,
     [usuarioId, hoy, hoy, dias]
   );
-  return rows;
+  return rows.filter(faltaAvisar);
 }
 
 // Dosis cada N horas a las que ya les llegó la hora (de todos, o de un usuario), agrupadas por
-// usuario. La base trae un margen de días que cubre todas las zonas (de UTC-12 a UTC+14); la hora
+// la persona a la que hay que avisarle: { usuario, items }. La base trae un margen de días que cubre todas las zonas (de UTC-12 a UTC+14); la hora
 // exacta, en la zona de cada dueño, la decide tocaDosisPorHora (pura).
 async function horariasPendientes(momento, usuarioId = null) {
   const dia = momento.toISOString().slice(0, 10);
   const [rows] = await pool.query(
-    `SELECT md.id, md.nombre, md.tipo, md.proxima_fecha, md.proxima_hora, md.dosis,
-            md.frecuencia_valor, md.frecuencia_unidad, m.id AS mascota_id, m.nombre AS mascota,
+    `SELECT ${COLUMNAS_DOSIS},
             u.id AS usuario_id, u.email, u.nombre AS usuario, u.aviso_activo, u.aviso_email, u.idioma, u.zona
-     FROM medicaciones md
-     JOIN mascotas m ON m.id = md.mascota_id
-     JOIN usuarios u ON u.id = m.usuario_id
-     WHERE md.activo = 1 AND md.notificado = 0 AND md.frecuencia_unidad = 'horas'
+     FROM ${TABLAS_DOSIS}
+     JOIN usuarios u ON u.id = a.usuario_id
+     WHERE md.activo = 1 AND md.frecuencia_unidad = 'horas'
        AND m.activo = 1 AND m.fecha_deceso IS NULL
        AND u.estado = 'activo' AND u.aviso_activo = 1 ${usuarioId ? 'AND u.id = ?' : ''}
        AND md.proxima_fecha BETWEEN DATE_SUB(?, INTERVAL 2 DAY) AND DATE_ADD(?, INTERVAL 1 DAY)
@@ -77,11 +90,37 @@ async function horariasPendientes(momento, usuarioId = null) {
     usuarioId ? [usuarioId, dia, dia] : [dia, dia]
   );
   const porUsuario = new Map();
-  for (const r of rows.filter((x) => tocaDosisPorHora(x, ahoraDe(x, momento)))) {
-    if (!porUsuario.has(r.usuario_id)) porUsuario.set(r.usuario_id, { usuario: r, items: [] });
-    porUsuario.get(r.usuario_id).items.push(r);
+  for (const r of rows) {
+    const dueno = { zona: r.zona_dueno };
+    if (!faltaAvisar(r) || !tocaDosisPorHora(r, ahoraDe(dueno, momento))) continue;
+    if (!porUsuario.has(r.usuario_id)) {
+      const { email, aviso_activo, aviso_email, idioma, zona } = r;
+      porUsuario.set(r.usuario_id, {
+        usuario: { id: r.usuario_id, nombre: r.usuario, email, aviso_activo, aviso_email, idioma, zona },
+        items: [],
+      });
+    }
+    // La hora es la del dueño: a quien está en otra zona se le aclara de dónde es.
+    porUsuario.get(r.usuario_id).items.push({ ...r, hora_de: mismaHora(dueno, r, momento) ? null : ciudadDe(dueno) });
   }
   return [...porUsuario.values()];
+}
+
+// Deja anotado que a esta persona ya se le avisaron estas dosis.
+async function marcarAvisadas(usuarioId, items) {
+  const propias = items.filter((i) => Number(i.es_dueno) === 1).map((i) => i.id);
+  const ajenas = items.filter((i) => Number(i.es_dueno) !== 1);
+  if (propias.length) {
+    await pool.query(`UPDATE medicaciones SET notificado = 1 WHERE id IN (${propias.map(() => '?').join(', ')})`, propias);
+  }
+  if (ajenas.length) {
+    await pool.query(
+      `INSERT INTO avisos_cuidador (medicacion_id, usuario_id, proxima)
+       VALUES ${ajenas.map(() => '(?, ?, ?)').join(', ')}
+       ON DUPLICATE KEY UPDATE proxima = VALUES(proxima)`,
+      ajenas.flatMap((i) => [i.id, usuarioId, claveDosis(i)])
+    );
+  }
 }
 
 function esc(s) {
@@ -99,14 +138,15 @@ function tablaDosis(items, idioma = 'es') {
   const t = (s, v) => traducir(idioma, s, v);
   const celda = 'padding:10px 12px;border-bottom:1px solid #deebe7;font-size:14px;color:#131e1c';
   const titulo = 'padding:10px 12px;font-size:11px;color:#3e4944;text-transform:uppercase';
+  const chico = 'color:#3e4944;font-size:12px';
   const filas = items
     .map((i) => {
       const frec = describirFrecuencia(i.frecuencia_valor, i.frecuencia_unidad, idioma);
       const tipo = TIPOS[i.tipo] ? t(TIPOS[i.tipo]) : i.tipo;
       return `<tr>
-        <td style="${celda}"><a href="${config.baseUrl}/historial.html?id=${i.mascota_id}" style="color:#006b54;font-weight:600;text-decoration:none">${esc(i.mascota)}</a></td>
-        <td style="${celda}">${esc(i.nombre)}<br><span style="color:#3e4944;font-size:12px">${esc(tipo)}${frec ? ` · ${frec}` : ''}</span></td>
-        <td style="${celda};white-space:nowrap">${fechaCorta(idioma, i.proxima_fecha)}${i.proxima_hora ? ` ${esc(i.proxima_hora)}` : ''}</td>
+        <td style="${celda}"><a href="${config.baseUrl}/historial.html?id=${i.mascota_id}" style="color:#006b54;font-weight:600;text-decoration:none">${esc(i.mascota)}</a>${i.dueno ? `<br><span style="${chico}">${t('De {nombre}', { nombre: esc(i.dueno) })}</span>` : ''}</td>
+        <td style="${celda}">${esc(i.nombre)}<br><span style="${chico}">${esc(tipo)}${frec ? ` · ${frec}` : ''}</span></td>
+        <td style="${celda};white-space:nowrap">${fechaCorta(idioma, i.proxima_fecha)}${i.proxima_hora ? ` ${esc(i.proxima_hora)}` : ''}${i.hora_de ? `<br><span style="${chico}">${t('hora de {ciudad}', { ciudad: esc(i.hora_de) })}</span>` : ''}</td>
         <td style="${celda}">${esc(i.dosis) || '-'}</td>
       </tr>`;
     })
@@ -156,7 +196,7 @@ function construirHtml(nombre, items, { prueba = false, pref = null, porHora = f
   </div>`;
 }
 
-// Manda a un usuario su aviso (si tiene dosis en plazo) y deja todo marcado.
+// Manda a un usuario su resumen del día (si tiene dosis en plazo) y deja todo marcado.
 async function avisarA(u, hoy) {
   const pref = preferencias(u, porDefecto());
   const items = await pendientesDe(u.id, hoy, pref.dias);
@@ -167,29 +207,26 @@ async function avisarA(u, hoy) {
     subject: `${traducir(idioma, 'Recordatorio de medicación')} (${items.length})`,
     html: construirHtml(u.nombre || u.email, items, { idioma }),
   });
-  await push.avisarDosis(items); // y al celular del dueño y de su familia
-  const ids = items.map((i) => i.id);
-  await pool.query(`UPDATE medicaciones SET notificado = 1 WHERE id IN (${ids.map(() => '?').join(', ')})`, ids);
+  await push.avisarDosis(u, items); // y a sus dispositivos
+  await marcarAvisadas(u.id, items);
   await pool.query('UPDATE usuarios SET aviso_ultimo = ? WHERE id = ?', [hoy, u.id]);
   return { avisos: items.length, destino: pref.destino };
 }
 
 // Un correo por usuario con sus dosis cada N horas que ya llegaron a su hora; quedan avisadas.
-async function avisarHorarias(grupo) {
-  const pref = preferencias(grupo.usuario, porDefecto());
-  const { items } = grupo;
-  const idioma = idiomaDe(grupo.usuario);
+async function avisarHorarias({ usuario: u, items }) {
+  const pref = preferencias(u, porDefecto());
+  const idioma = idiomaDe(u);
   const t = (s, v) => traducir(idioma, s, v);
   await enviar({
     to: pref.destino,
     subject: items.length === 1
       ? t('Es hora de la dosis: {nombre} ({mascota})', { nombre: items[0].nombre, mascota: items[0].mascota })
       : t('Es hora de {n} dosis', { n: items.length }),
-    html: construirHtml(grupo.usuario.usuario || grupo.usuario.email, items, { porHora: true, idioma }),
+    html: construirHtml(u.nombre || u.email, items, { porHora: true, idioma }),
   });
-  await push.avisarDosis(items, { porHora: true });
-  const ids = items.map((i) => i.id);
-  await pool.query(`UPDATE medicaciones SET notificado = 1 WHERE id IN (${ids.map(() => '?').join(', ')})`, ids);
+  await push.avisarDosis(u, items, { porHora: true });
+  await marcarAvisadas(u.id, items);
   return { avisos: items.length, destino: pref.destino };
 }
 
@@ -271,7 +308,7 @@ async function revisar(momento = new Date()) {
 
   // Cada N horas: a la hora de cada dosis, sin esperar la hora del resumen diario.
   for (const grupo of await horariasPendientes(momento)) {
-    const uid = grupo.usuario.usuario_id;
+    const uid = grupo.usuario.id;
     const falla = fallas.get(uid);
     if (falla && momento.getTime() - falla < REINTENTO_MS) continue;
     try {

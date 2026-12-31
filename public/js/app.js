@@ -297,7 +297,7 @@
   function abrirAlta() {
     const st = {
       paso: 0,
-      datos: { nombre: '', tipo_animal: '', fecha_nacimiento: '', peso_kg: '', tipo_alimento: '', notas: '' },
+      datos: { nombre: '', tipo_animal: '', fecha_nacimiento: '', peso_kg: '', tipo_alimento: '', alergias: '', notas: '' },
       foto: null,
       fotoUrl: null,
       castrado: '',
@@ -390,7 +390,8 @@
           ${htmlCampo({ nombre: 'fecha_nacimiento', etiqueta: t('Fecha de nacimiento'), tipo: 'date', attrs: `max="${Fechas.hoyISO()}"` }, d.fecha_nacimiento)}
           ${htmlCampo({ nombre: 'peso_kg', etiqueta: t('Peso (kg)'), tipo: 'number', attrs: 'min="0.01" max="999" step="0.01" inputmode="decimal"' }, d.peso_kg)}
           ${htmlCampo({ nombre: 'tipo_alimento', etiqueta: t('Alimento'), ancho: 'completo', placeholder: t('Marca o tipo de balanceado, dieta casera...'), attrs: 'maxlength="160"' }, d.tipo_alimento)}
-          ${htmlCampo({ nombre: 'notas', etiqueta: t('Observaciones'), tipo: 'textarea', ancho: 'completo', placeholder: t('Carácter, alergias, cuidados especiales...') }, d.notas)}
+          ${htmlCampo({ nombre: 'alergias', etiqueta: t('Alergias'), ancho: 'completo', placeholder: t('Ej.: penicilina, pollo'), attrs: 'maxlength="500"', ayuda: t('Se muestran cada vez que le das o le cargás un remedio.') }, d.alergias)}
+          ${htmlCampo({ nombre: 'notas', etiqueta: t('Observaciones'), tipo: 'textarea', ancho: 'completo', placeholder: t('Carácter, cuidados especiales...') }, d.notas)}
         </div>
       </div>
       <datalist id="lista-tipos">${TIPOS_ANIMAL.map((x) => `<option value="${x}">`).join('')}</datalist>`;
@@ -512,6 +513,7 @@
           ${fila(t('Nacimiento'), fecha(d.fecha_nacimiento))}
           ${fila(t('Peso'), d.peso_kg ? kg(d.peso_kg) : '—')}
           ${fila(t('Alimento'), esc(d.tipo_alimento) || '—')}
+          ${d.alergias.trim() ? `<div class="col-span-2 sm:col-span-3">${UI.notaAlergias(d.alergias.trim())}</div>` : ''}
         </dl>
         <div>
           <p class="etiqueta mb-2">${t('Intervenciones')}</p>

@@ -14,7 +14,9 @@ ingreso con **Google**, un **dashboard** y un **asistente** que responde con gr�
   intervención muestra su medicación, y se le pueden sumar más desde su tarjeta.
 - **Carnet de vacunación**: vacunas con su vencimiento, dosis aplicadas, carnet escaneado (foto o
   PDF) y versión para imprimir.
-- **Registrar dosis**: un botón y la próxima se programa sola según la frecuencia.
+- **Registrar dosis**: un botón y la próxima se programa sola según la frecuencia. En la ficha queda
+  quién registró cada una.
+- **Alergias**: a la vista en la ficha y cada vez que se le da o se le carga un remedio.
 - **Compartir por link y QR** el carnet de vacunación o la ficha completa: se abre sin cuenta, es
   de sólo lectura, siempre muestra lo último cargado y se puede dejar de compartir cuando quieras.
   El QR se descarga para imprimirlo.
@@ -36,8 +38,10 @@ ingreso con **Google**, un **dashboard** y un **asistente** que responde con gr�
   le llegan a su correo (el de la cuenta u otro que elija).
 - **Familia**: el dueño suma por correo a quienes también cuidan a la mascota (botón "Familia" en la
   ficha). Ven todo, cargan datos y registran dosis; sólo el dueño la da de baja o la comparte.
+  Sirve para un refugio con hogares de tránsito: el refugio ve todos sus animales y cada hogar, sólo
+  los que le asignaron.
 - **App instalable y notificaciones**: se instala en el celular o la PC ("Instalar la app") y los
-  avisos también llegan como notificación ("Avisos en este dispositivo"), al dueño y a su familia.
+  avisos también llegan como notificación ("Avisos en este dispositivo").
 - **Bienvenida para cuentas nuevas** y un único correo a los 2 días si todavía no cargaron una mascota.
 - **Manual de uso** en `/ayuda.html` y **privacidad** en `/privacidad.html`.
 - **Panel de administración**: CPU, memoria RAM, disco, tiempo encendido, usuarios en línea y
@@ -151,6 +155,9 @@ cargadas como "usuarios de prueba"; para que entre cualquiera hay que **publicar
 La app revisa cada minuto a quién le llegó su hora y le manda **un solo correo por día** con todas
 sus dosis por vencer. Si el servidor estuvo apagado a esa hora, el correo sale apenas vuelve, ese
 mismo día. El botón **Notificar** (barra superior) hace el chequeo en el momento.
+
+Los avisos son **de cada persona**: a quien cuida una mascota de otro le llegan los de esa mascota, con
+sus propias preferencias, aunque el dueño tenga apagados los suyos.
 
 ### La cuenta de envío (la configura quien administra el servidor)
 
