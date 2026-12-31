@@ -141,6 +141,8 @@ cargadas como "usuarios de prueba"; para que entre cualquiera hay que **publicar
   encendido, usuarios en línea y la lista de cuentas. Desde ahí se **agregan cuentas** por correo
   (con rol usuario o administrador), se hace o se deja de hacer admin a alguien, y se **suspende**
   o reactiva una cuenta. Una cuenta suspendida queda afuera al instante; sus datos se conservan.
+  **Marcar como refugio** deja anotado que a esa cuenta no se le cobra nunca (hoy no cambia nada más:
+  la app es gratis para todos).
 - El admin no ve las mascotas de los demás: sólo cuántas tiene cada cuenta.
 
 ## Avisos por correo

@@ -100,6 +100,11 @@ suspenderse uno mismo, dejar siempre un admin activo) están testeadas en `tests
 Con `REGISTRO_ABIERTO=false` sólo entran las cuentas que un admin agregó antes; esas filas nacen
 sin `google_id` y se vinculan por correo en el primer ingreso.
 
+`usuarios.sin_cargo = 1` ("Marcar como refugio" en el panel) anota a qué refugios se les prometió no
+cobrarles **nunca**. Hoy la app es gratis para todos y nada más lo lee. Si alguna vez se cobra, no paga
+ni esa cuenta ni la de sus hogares de tránsito (los `cuidadores` activos de sus mascotas), que entran cada uno
+con su propia cuenta y no llevan la marca; y hay que cambiar los "gratis" del login, la ayuda y los links.
+
 El ingreso con Google pide `prompt=select_account`, para que en una PC compartida cada uno elija
 su cuenta, y usa `state: true` (un valor al azar en la sesión que Google devuelve: frena el login
 CSRF; un `state` que no coincide vuelve al login con `?error=auth`). El callback es un callback propio: los rechazos vuelven al login como

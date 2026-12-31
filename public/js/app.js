@@ -1085,6 +1085,11 @@
           : { texto: t('Hacer administrador'), icono: 'shield_person', accion: () => cambiar(u, { rol: 'admin' }) }
       );
       ops.push(
+        u.sin_cargo
+          ? { texto: t('Quitar marca de refugio'), icono: 'heart_broken', accion: () => cambiar(u, { sin_cargo: false }) }
+          : { texto: t('Marcar como refugio'), icono: 'volunteer_activism', accion: () => cambiar(u, { sin_cargo: true }) }
+      );
+      ops.push(
         u.estado === 'suspendido'
           ? { texto: t('Reactivar cuenta'), icono: 'lock_open', accion: () => cambiar(u, { estado: 'activo' }) }
           : { texto: t('Suspender cuenta'), icono: 'block', peligro: true, accion: () => cambiar(u, { estado: 'suspendido' }) }
@@ -1108,6 +1113,7 @@
             const rol = u.rol === 'admin'
               ? insignia(u.adminFijo ? t('Admin fijo') : 'Admin', 'info', 'shield_person')
               : insignia(t('Usuario'), 'neutra', 'person');
+            const refugio = u.sin_cargo ? insignia(t('Refugio'), 'ok', 'volunteer_activism') : '';
             let estado = insignia(t('Activa'), 'ok', 'check_circle');
             if (u.estado === 'suspendido') estado = insignia(t('Suspendida'), 'critico', 'block');
             else if (u.pendiente) estado = insignia(t('Sin entrar'), 'neutra', 'schedule');
@@ -1116,7 +1122,7 @@
               <td data-etiqueta="${t('Cuenta')}"><span class="flex items-center gap-3 min-w-0">${avatar}
                 <span class="min-w-0 text-left"><span class="flex items-center gap-1.5 font-medium"><span class="truncate">${esc(nombre)}</span>${u.vos ? insignia(t('Vos'), 'info') : ''}</span>
                 ${u.nombre ? `<span class="block text-body-sm text-on-surface-variant truncate">${esc(u.email)}</span>` : ''}</span></span></td>
-              <td data-etiqueta="${t('Rol')}">${rol}</td>
+              <td data-etiqueta="${t('Rol')}"><span class="inline-flex flex-wrap gap-1.5">${rol}${refugio}</span></td>
               <td data-etiqueta="${t('Estado')}">${estado}</td>
               <td data-etiqueta="${t('Mascotas')}" class="der num hidden xl:table-cell">${u.mascotas}</td>
               <td data-etiqueta="${t('Último ingreso')}" class="num whitespace-nowrap hidden xl:table-cell">${fechaHora(u.ultimo_ingreso)}</td>
@@ -1144,8 +1150,11 @@
         usuario: [t('Quitar administrador'), t('{correo} deja de ver el panel de administración. Sus mascotas no cambian.', { correo: esc(u.email) }), t('Quitar'), false],
         suspendido: [t('Suspender cuenta'), t('{correo} queda afuera al instante y no puede volver a entrar hasta que la reactives. Sus datos se conservan.', { correo: esc(u.email) }), t('Suspender'), true],
         activo: [t('Reactivar cuenta'), t('{correo} va a poder volver a entrar.', { correo: esc(u.email) }), t('Reactivar'), false],
+        refugio: [t('Marcar como refugio'), t('{correo} queda anotada como refugio: nunca se le cobra, ni a los hogares que sume en Familia. Hoy Mi Fauna es gratis para todos, así que para ellos no cambia nada.', { correo: esc(u.email) }), t('Marcar'), false],
+        noRefugio: [t('Quitar marca de refugio'), t('{correo} deja de figurar como refugio sin cargo. Sus datos no cambian.', { correo: esc(u.email) }), t('Quitar'), false],
       };
-      const [titulo, texto, aceptar, peligro] = textos[cambios.rol || cambios.estado];
+      const marca = cambios.sin_cargo === undefined ? null : cambios.sin_cargo ? 'refugio' : 'noRefugio';
+      const [titulo, texto, aceptar, peligro] = textos[marca || cambios.rol || cambios.estado];
       if (!(await confirmar({ titulo, texto, aceptar, peligro }))) return;
       try {
         await api(`/api/admin/usuarios/${u.id}`, { metodo: 'PUT', cuerpo: cambios });
