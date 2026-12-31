@@ -29,6 +29,27 @@ function textoAviso(items, { porHora = false, idioma = 'es' } = {}) {
   };
 }
 
+// Medicación que se termina. items: filas con su `alcance` (alcanceStock). PURO.
+function textoStock(items, { idioma = 'es' } = {}) {
+  const t = (s, v) => traducir(idioma, s, v);
+  if (items.length === 1) {
+    const [i] = items;
+    const n = i.alcance.dosis;
+    const vars = { nombre: i.nombre, n };
+    return {
+      title: t('Queda poca medicación de {mascota}', { mascota: i.mascota }),
+      body: n === 0
+        ? t('{nombre}: no alcanza para la próxima dosis', vars)
+        : n === 1 ? t('{nombre}: queda para una sola dosis', vars) : t('{nombre}: queda para {n} dosis', vars),
+    };
+  }
+  return {
+    title: t('Queda poca medicación'),
+    body: items.slice(0, 3).map((i) => t('{nombre} para {mascota}', { nombre: i.nombre, mascota: i.mascota })).join(' · ') +
+      (items.length > 3 ? ` ${t('y {n} más', { n: items.length - 3 })}` : ''),
+  };
+}
+
 async function suscripcionesDe(usuarioIds) {
   if (!usuarioIds.length) return [];
   const [r] = await pool.query(
@@ -75,4 +96,16 @@ async function avisarDosis(usuario, items, { porHora = false } = {}) {
   }
 }
 
-module.exports = { enviarA, avisarDosis, textoAviso };
+// Igual que avisarDosis: a UNA persona, con lo de las mascotas que ella ve.
+async function avisarStock(usuario, items) {
+  if (!config.push.configurado || !items.length) return 0;
+  try {
+    const idioma = normalizarIdioma(usuario.idioma) || 'es';
+    return await enviarA([usuario.id], { ...textoStock(items, { idioma }), tag: 'stock', url: '/app.html#dashboard' });
+  } catch (e) {
+    console.error(`[push] ${e.message}`);
+    return 0;
+  }
+}
+
+module.exports = { enviarA, avisarDosis, avisarStock, textoAviso, textoStock };

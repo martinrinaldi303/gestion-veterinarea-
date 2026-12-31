@@ -140,6 +140,11 @@ de datos de ese archivo corren siempre, así que tienen que ser idempotentes.
   Las vacunas son medicaciones con `tipo = 'vacuna'`. `dosis_aplicadas.usuario_id` es quién la registró
   (NULL en las viejas): todo INSERT nuevo lo lleva, por eso `insertarMedicacion` e `insertarRegistro` reciben
   `usuarioId`. Se muestra en la ficha (`registrada_por`) y no sale nunca por un link compartido.
+- **Stock** (`medicaciones.stock`; NULL = no se lleva la cuenta): sólo cambia por `POST /api/medicaciones/:id/stock`
+  (`entrega` suma, `recuento` reemplaza, `dejar`) o al registrar una dosis (`descontar: false` para no restarla), nunca
+  por el PUT; entregas y recuentos quedan en `stock_movimientos`. Para cuánto alcanza lo calcula `alcanceStock`
+  (`services/fechas.js`, la misma en el front): el `nivel` mira cuándo hace falta la próxima, no cuánto queda (una pipeta
+  trimestral en 0 no urge). `stock_aviso_dias`: NULL = 7, 0 = no avisar.
 - **Alergias** (`mascotas.alergias`, texto libre): vacío es "nadie las cargó", no "no tiene"; ningún texto puede
   decir que no tiene. `UI.notaAlergias` las muestra donde se da o se carga un remedio.
 - **Cada N horas: el reloj cuenta desde la última aplicación.** `hora_aplicacion` y `proxima_hora`
@@ -266,6 +271,9 @@ cuida). La marca de "ya avisada" también es de cada una: `medicaciones.notifica
 `avisos_cuidador` la de cada cuidador, que guarda *qué* dosis se avisó (`claveDosis`), así que no hay que
 reiniciarla al reprogramar. Lo decide `faltaAvisar` (`services/avisos.js`, pura). Nunca armar un aviso con las
 dosis de una persona y mandárselo a otra: así un hogar de tránsito veía animales ajenos.
+
+El resumen diario lleva también la medicación que se termina (`stockPorAvisar`): una vez al quedar poca y otra al no
+alcanzar para la próxima dosis, con la marca de cada persona en `avisos_stock`, que baja sola cuando se repone.
 
 `services/notificaciones.js` corre un cron **cada minuto**: a quien ya pasó su hora y no tiene
 `aviso_ultimo` de hoy le manda **un** correo con las dosis activas sin avisarle y

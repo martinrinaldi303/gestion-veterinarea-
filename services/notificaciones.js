@@ -4,8 +4,8 @@ const config = require('../config');
 const { enviar } = require('./mailer');
 const push = require('./push');
 const { explicarError } = require('../db/errores');
-const { describirFrecuencia } = require('./fechas');
-const { traducir, normalizarIdioma, fechaCorta } = require('./idiomas');
+const { describirFrecuencia, alcanceStock } = require('./fechas');
+const { traducir, normalizarIdioma, fechaCorta, cantidad } = require('./idiomas');
 const { ahoraDe, mismaHora, ciudadDe } = require('../lib/zona');
 const { preferencias, debeAvisar, tocaDosisPorHora, claveDosis, faltaAvisar, tocaRecordatorioAlta } = require('./avisos');
 
@@ -19,6 +19,9 @@ const { preferencias, debeAvisar, tocaDosisPorHora, claveDosis, faltaAvisar, toc
 // que cuida (acceso_mascotas). Un refugio tiene animales en varios hogares: el aviso de uno nunca nombra
 // al animal de otro, y que el dueño apague los suyos no deja sin aviso a quien los cuida. La marca de
 // "ya avisada" también es de cada uno: medicaciones.notificado (dueño) y avisos_cuidador (cuidadores).
+//
+// El resumen diario también dice qué medicación se está por terminar (stockPorAvisar): a cada persona una
+// vez cuando queda poco y otra cuando ya no alcanza para la próxima dosis (avisos_stock).
 //
 // Sin cuenta de envío (MAIL_HOST + MAIL_USER) no se manda ni se marca nada: las dosis quedan
 // pendientes y salen solas cuando se configure el correo.
@@ -106,6 +109,36 @@ async function horariasPendientes(momento, usuarioId = null) {
   return [...porUsuario.values()];
 }
 
+// Medicación que se está por terminar y todavía no se le avisó a esta persona: cada fila con su
+// `alcance`. De paso baja la marca de lo que se repuso, así la próxima vez se vuelve a avisar.
+async function stockPorAvisar(usuarioId, momento) {
+  const [rows] = await pool.query(
+    `SELECT ${COLUMNAS_DOSIS}, md.stock, md.stock_unidad, md.stock_por_dosis, md.stock_aviso_dias, COALESCE(s.nivel, 0) AS nivel_avisado
+     FROM ${TABLAS_DOSIS}
+     LEFT JOIN avisos_stock s ON s.medicacion_id = md.id AND s.usuario_id = a.usuario_id
+     WHERE a.usuario_id = ? AND md.activo = 1 AND md.stock IS NOT NULL
+       AND m.activo = 1 AND m.fecha_deceso IS NULL
+     ORDER BY m.nombre, md.nombre`,
+    [usuarioId]
+  );
+  const pendientes = [];
+  for (const md of rows) {
+    const alcance = alcanceStock(md, ahoraDe({ zona: md.zona_dueno }, momento));
+    if (alcance.nivel > md.nivel_avisado) pendientes.push({ ...md, alcance });
+    else if (alcance.nivel < md.nivel_avisado) await marcarStock(usuarioId, [{ id: md.id, alcance }]);
+  }
+  return pendientes;
+}
+
+async function marcarStock(usuarioId, items) {
+  if (!items.length) return;
+  await pool.query(
+    `INSERT INTO avisos_stock (medicacion_id, usuario_id, nivel) VALUES ${items.map(() => '(?, ?, ?)').join(', ')}
+     ON DUPLICATE KEY UPDATE nivel = VALUES(nivel)`,
+    items.flatMap((i) => [i.id, usuarioId, i.alcance.nivel])
+  );
+}
+
 // Deja anotado que a esta persona ya se le avisaron estas dosis.
 async function marcarAvisadas(usuarioId, items) {
   const propias = items.filter((i) => Number(i.es_dueno) === 1).map((i) => i.id);
@@ -159,7 +192,30 @@ function tablaDosis(items, idioma = 'es') {
   </table>`;
 }
 
-function construirHtml(nombre, items, { prueba = false, pref = null, porHora = false, idioma = 'es' } = {}) {
+function tablaStock(items, idioma = 'es') {
+  const t = (s, v) => traducir(idioma, s, v);
+  const celda = 'padding:10px 12px;border-bottom:1px solid #deebe7;font-size:14px;color:#131e1c';
+  const titulo = 'padding:10px 12px;font-size:11px;color:#3e4944;text-transform:uppercase';
+  const chico = 'color:#3e4944;font-size:12px';
+  const filas = items
+    .map(
+      (i) => `<tr>
+        <td style="${celda}"><a href="${config.baseUrl}/historial.html?id=${i.mascota_id}" style="color:#006b54;font-weight:600;text-decoration:none">${esc(i.mascota)}</a>${i.dueno ? `<br><span style="${chico}">${t('De {nombre}', { nombre: esc(i.dueno) })}</span>` : ''}</td>
+        <td style="${celda}">${esc(i.nombre)}</td>
+        <td style="${celda};white-space:nowrap">${cantidad(idioma, i.stock, i.stock_unidad)}</td>
+        <td style="${celda}">${i.alcance.hasta ? fechaCorta(idioma, i.alcance.hasta.fecha) : `<strong style="color:#ba1a1a">${t('No alcanza para la próxima dosis')}</strong>`}</td>
+      </tr>`
+    )
+    .join('');
+  return `<table style="width:100%;border-collapse:collapse">
+    <thead><tr style="text-align:left;background:#eaf6f3">
+      <th style="${titulo}">${t('Mascota')}</th><th style="${titulo}">${t('Medicación')}</th><th style="${titulo}">${t('Queda')}</th><th style="${titulo}">${t('Alcanza hasta')}</th>
+    </tr></thead>
+    <tbody>${filas}</tbody>
+  </table>`;
+}
+
+function construirHtml(nombre, items, { prueba = false, pref = null, porHora = false, idioma = 'es', stock = [] } = {}) {
   const t = (s, v) => traducir(idioma, s, v);
   const hola = t('Hola {nombre},', { nombre: esc(nombre) });
   let cuerpo;
@@ -179,10 +235,20 @@ function construirHtml(nombre, items, { prueba = false, pref = null, porHora = f
       ${tablaDosis(items, idioma)}
       <p style="margin:20px 0 0;color:#6e7a74;font-size:12px">${t('Cuando la apliques, registrala en la ficha con "Registrar dosis" y la hora: la próxima se cuenta desde ahí.')}</p>`;
   } else {
-    cuerpo = `<h2 style="margin:6px 0 4px;color:#131e1c;font-size:20px">${t('Recordatorio de medicación')}</h2>
+    cuerpo = '';
+    if (items.length) {
+      cuerpo += `<h2 style="margin:6px 0 4px;color:#131e1c;font-size:20px">${t('Recordatorio de medicación')}</h2>
       <p style="margin:0 0 18px;color:#3e4944;font-size:14px">${hola} ${t('estas dosis están por vencer:')}</p>
       ${tablaDosis(items, idioma)}
       <p style="margin:20px 0 0;color:#6e7a74;font-size:12px">${t('Cuando la apliques, registrala en la ficha con "Registrar dosis" y se programa la próxima sola.')}</p>`;
+    }
+    if (stock.length) {
+      const pedir = t('hay que conseguir más de esto:');
+      cuerpo += `<h2 style="margin:${items.length ? 28 : 6}px 0 4px;color:#131e1c;font-size:20px">${t('Queda poca medicación')}</h2>
+      <p style="margin:0 0 18px;color:#3e4944;font-size:14px">${items.length ? pedir[0].toUpperCase() + pedir.slice(1) : `${hola} ${pedir}`}</p>
+      ${tablaStock(stock, idioma)}
+      <p style="margin:20px 0 0;color:#6e7a74;font-size:12px">${t('Cuando llegue, cargala en la ficha con "Sumar entrega". La cuenta sale de las dosis registradas: si no coincide con lo que hay, corregila ahí mismo.')}</p>`;
+    }
   }
   return `
   <div style="font-family:Inter,Segoe UI,Arial,sans-serif;max-width:600px;margin:auto;background:#f0fcf8;padding:24px">
@@ -196,21 +262,29 @@ function construirHtml(nombre, items, { prueba = false, pref = null, porHora = f
   </div>`;
 }
 
-// Manda a un usuario su resumen del día (si tiene dosis en plazo) y deja todo marcado.
-async function avisarA(u, hoy) {
+// Manda a un usuario su resumen del día (dosis en plazo y medicación que se termina, en un solo correo)
+// y deja todo marcado.
+async function avisarA(u, momento = new Date()) {
   const pref = preferencias(u, porDefecto());
+  const hoy = ahoraDe(u, momento).fecha;
   const items = await pendientesDe(u.id, hoy, pref.dias);
-  if (!items.length) return { avisos: 0, destino: pref.destino };
+  const stock = await stockPorAvisar(u.id, momento);
+  const avisos = items.length + stock.length;
+  if (!avisos) return { avisos, destino: pref.destino };
   const idioma = idiomaDe(u);
+  const asunto = traducir(idioma, items.length ? 'Recordatorio de medicación' : 'Queda poca medicación');
   await enviar({
     to: pref.destino,
-    subject: `${traducir(idioma, 'Recordatorio de medicación')} (${items.length})`,
-    html: construirHtml(u.nombre || u.email, items, { idioma }),
+    subject: `${asunto} (${items.length || stock.length})`,
+    html: construirHtml(u.nombre || u.email, items, { idioma, stock }),
   });
-  await push.avisarDosis(u, items); // y a sus dispositivos
+  // y a sus dispositivos
+  await push.avisarDosis(u, items);
+  await push.avisarStock(u, stock);
   await marcarAvisadas(u.id, items);
+  await marcarStock(u.id, stock);
   await pool.query('UPDATE usuarios SET aviso_ultimo = ? WHERE id = ?', [hoy, u.id]);
-  return { avisos: items.length, destino: pref.destino };
+  return { avisos, destino: pref.destino };
 }
 
 // Un correo por usuario con sus dosis cada N horas que ya llegaron a su hora; quedan avisadas.
@@ -291,11 +365,11 @@ async function revisar(momento = new Date()) {
     const falla = fallas.get(u.id);
     if (falla && momento.getTime() - falla < REINTENTO_MS) continue;
     try {
-      const r = await avisarA(u, ahora.fecha);
+      const r = await avisarA(u, momento);
       fallas.delete(u.id);
       if (r.avisos) {
         enviados += r.avisos;
-        console.log(`[avisos] ${r.avisos} dosis avisadas a ${r.destino}`);
+        console.log(`[avisos] ${r.avisos} avisos a ${r.destino}`);
       }
     } catch (e) {
       fallas.set(u.id, momento.getTime());
@@ -338,7 +412,7 @@ async function procesar(usuarioId) {
     console.log(`[mail:simulado] Para: ${pref.destino} | ${total} dosis por vencer (sin cuenta de envío: no se marcan)`);
     return { avisos: total, destinatarios: total ? 1 : 0, destino: pref.destino, simulado: true };
   }
-  const r = await avisarA(u, hoy);
+  const r = await avisarA(u, momento);
   const rh = horarias ? await avisarHorarias(horarias) : { avisos: 0 };
   const avisos = r.avisos + rh.avisos;
   return { avisos, destinatarios: avisos ? 1 : 0, destino: r.destino, simulado: false };
