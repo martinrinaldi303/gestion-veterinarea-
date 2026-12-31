@@ -1,6 +1,6 @@
-// Notificaciones push al celular o a la PC (la app instalada o el navegador). Se mandan junto con
-// los avisos por correo (services/notificaciones.js) al dueño de la mascota Y a su familia
-// (cuidadores). Necesitan las claves VAPID en .env (npm run vapid); sin ellas no se manda nada.
+// Notificaciones push al celular o a la PC (la app instalada o el navegador). Se mandan junto con el
+// aviso por correo de cada persona (services/notificaciones.js), sea dueña o cuidadora, y sólo con las
+// dosis de las mascotas que ella ve. Necesitan las claves VAPID en .env (npm run vapid); sin ellas no se manda nada.
 // Una suscripción que el navegador dio de baja (404/410) se borra sola.
 const webpush = require('web-push');
 const pool = require('../db/pool');
@@ -61,29 +61,14 @@ async function enviarA(usuarioIds, mensaje) {
   return enviados;
 }
 
-// Aviso de dosis: al dueño y a la familia de cada mascota de la lista. Nunca tira error:
-// si el push falla, el correo ya salió igual.
-async function avisarDosis(items, opciones = {}) {
+// Aviso de dosis a UNA persona, en su idioma (usuarios.idioma; NULL = español). `items` son las dosis
+// que le tocan a ella: nunca pasar acá las de otro, que pueden ser de mascotas que no ve (un refugio
+// tiene animales en varios hogares). Nunca tira error: si el push falla, el correo ya salió igual.
+async function avisarDosis(usuario, items, { porHora = false } = {}) {
   if (!config.push.configurado || !items.length) return 0;
   try {
-    const mascotas = [...new Set(items.map((i) => i.mascota_id))];
-    const [r] = await pool.query(
-      `SELECT DISTINCT a.usuario_id, u.idioma FROM acceso_mascotas a JOIN usuarios u ON u.id = a.usuario_id
-       WHERE a.mascota_id IN (${mascotas.map(() => '?').join(', ')})`,
-      mascotas
-    );
-    // Cada uno lo recibe en su idioma (usuarios.idioma; NULL = español).
-    const porIdioma = new Map();
-    for (const x of r) {
-      const idioma = normalizarIdioma(x.idioma) || 'es';
-      if (!porIdioma.has(idioma)) porIdioma.set(idioma, []);
-      porIdioma.get(idioma).push(x.usuario_id);
-    }
-    let enviados = 0;
-    for (const [idioma, ids] of porIdioma) {
-      enviados += await enviarA(ids, { ...textoAviso(items, { ...opciones, idioma }), tag: opciones.porHora ? 'dosis-hora' : 'dosis' });
-    }
-    return enviados;
+    const idioma = normalizarIdioma(usuario.idioma) || 'es';
+    return await enviarA([usuario.id], { ...textoAviso(items, { porHora, idioma }), tag: porHora ? 'dosis-hora' : 'dosis' });
   } catch (e) {
     console.error(`[push] ${e.message}`);
     return 0;

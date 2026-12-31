@@ -46,6 +46,16 @@ function tocaDosisPorHora(med, ahora) {
   return proxima >= `${ayer} ${ahora.hora}`;
 }
 
+// Qué dosis es: la próxima fecha y, si es cada N horas, su hora. Cambia al registrar o reprogramar.
+const claveDosis = (med) => [String(med.proxima_fecha || '').slice(0, 10), med.proxima_hora].filter(Boolean).join(' ');
+
+// ¿Falta avisarle a ESTA persona? Cada una tiene su propia marca, así el aviso del dueño no tapa el
+// de un cuidador ni al revés. fila: la medicación + es_dueno + avisada (avisos_cuidador.proxima).
+function faltaAvisar(fila) {
+  if (Number(fila.es_dueno) === 1) return !Number(fila.notificado);
+  return (fila.avisada || null) !== claveDosis(fila);
+}
+
 // Recordatorio de alta: UN solo correo a quien entró hace 2 días o más y todavía no tiene ninguna
 // mascota (ni propia ni de su familia). Sale a su hora de avisos. creadoEn: 'YYYY-MM-DD'.
 const DIAS_RECORDATORIO_ALTA = 2;
@@ -55,4 +65,4 @@ function tocaRecordatorioAlta({ creadoEn, yaRecordado, mascotas, activo }, pref,
   return ahora.fecha >= limite.toISOString().slice(0, 10) && ahora.hora >= pref.hora;
 }
 
-module.exports = { RE_HORA, DIAS_PERMITIDOS, horaValida, ahoraEn, preferencias, debeAvisar, tocaDosisPorHora, tocaRecordatorioAlta, DIAS_RECORDATORIO_ALTA };
+module.exports = { RE_HORA, DIAS_PERMITIDOS, horaValida, ahoraEn, preferencias, debeAvisar, tocaDosisPorHora, claveDosis, faltaAvisar, tocaRecordatorioAlta, DIAS_RECORDATORIO_ALTA };

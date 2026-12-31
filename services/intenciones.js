@@ -22,6 +22,7 @@ const INTENCIONES = [
     ['ayuda', 'que puedo preguntar', 'que sabes', 'ejemplos', 'comandos',
       'help', 'what can i ask', 'what do you know', 'examples', 'command'],
   ],
+  ['alergias', ['alerg', 'allerg']], // va primero: "¿es alérgico a alguna medicación?" no pregunta por la próxima dosis
   [
     'frecuencia',
     ['cada cuanto', 'cada cuantos', 'cada cuantas', 'frecuencia', 'seguido', 'cuantas veces',
@@ -59,8 +60,8 @@ const INTENCIONES = [
   ],
   [
     'enfermedades',
-    ['enferm', 'patolog', 'diagnost', 'sintoma', 'salud', 'alerg',
-      'disease', 'illness', 'ill', 'sick', 'condition', 'diagnos', 'symptom', 'health', 'patholog', 'allerg'],
+    ['enferm', 'patolog', 'diagnost', 'sintoma', 'salud',
+      'disease', 'illness', 'ill', 'sick', 'condition', 'diagnos', 'symptom', 'health', 'patholog'],
   ],
   [
     'intervenciones',

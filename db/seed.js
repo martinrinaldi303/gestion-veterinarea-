@@ -13,7 +13,7 @@ function rel(dias) {
 const MASCOTAS = [
   {
     nombre: 'Firulais', tipo_animal: 'Perro', fecha_nacimiento: '2020-05-10',
-    tipo_alimento: 'Balanceado adulto razas medianas', notas: 'Muy sociable. Le cuesta tomar comprimidos: dárselos con comida.',
+    tipo_alimento: 'Balanceado adulto razas medianas', alergias: 'Penicilina', notas: 'Muy sociable. Le cuesta tomar comprimidos: dárselos con comida.',
     pesos: [[-150, 11.8], [-120, 12.0], [-90, 12.1], [-60, 12.4], [-30, 12.3], [0, 12.5]],
     medicaciones: [
       { tipo: 'antiparasitario', nombre: 'Bravecto', dosis: '1 comprimido', frecuencia: [3, 'meses'], aplicaciones: [-270, -180, -88] },
@@ -73,9 +73,9 @@ async function seed() {
   for (const m of MASCOTAS) {
     const ultimoPeso = m.pesos[m.pesos.length - 1][1];
     const [r] = await pool.query(
-      `INSERT INTO mascotas (usuario_id, nombre, tipo_animal, peso_kg, fecha_nacimiento, tipo_alimento, notas)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [usuarioId, m.nombre, m.tipo_animal, ultimoPeso, m.fecha_nacimiento, m.tipo_alimento, m.notas || null]
+      `INSERT INTO mascotas (usuario_id, nombre, tipo_animal, peso_kg, fecha_nacimiento, tipo_alimento, alergias, notas)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [usuarioId, m.nombre, m.tipo_animal, ultimoPeso, m.fecha_nacimiento, m.tipo_alimento, m.alergias || null, m.notas || null]
     );
     const mascotaId = r.insertId;
 

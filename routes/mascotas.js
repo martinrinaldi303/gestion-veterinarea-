@@ -17,6 +17,7 @@ const {
 } = require('../lib/db');
 const { ahoraDe, zonaDe } = require('../lib/zona');
 const { datosFicha } = require('../lib/ficha');
+const { faltaAvisar } = require('../services/avisos');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -38,6 +39,18 @@ async function cargar(req) {
 async function datosDueno(usuarioId) {
   const [[u]] = await pool.query('SELECT nombre, email, zona FROM usuarios WHERE id = ?', [usuarioId]);
   return { nombre: u ? u.nombre || u.email : null, zona: zonaDe(u) };
+}
+
+// `notificado` dice si se le avisó al dueño; a un cuidador se le muestra si se le avisó a ÉL.
+async function conAvisoPropio(medicaciones, usuarioId, mascotaId) {
+  const [r] = await pool.query(
+    `SELECT ac.medicacion_id, ac.proxima FROM avisos_cuidador ac
+     JOIN medicaciones md ON md.id = ac.medicacion_id
+     WHERE ac.usuario_id = ? AND md.mascota_id = ?`,
+    [usuarioId, mascotaId]
+  );
+  const avisada = new Map(r.map((x) => [x.medicacion_id, x.proxima]));
+  return medicaciones.map((md) => ({ ...md, notificado: faltaAvisar({ ...md, es_dueno: 0, avisada: avisada.get(md.id) }) ? 0 : 1 }));
 }
 
 // Lista de mascotas con resumen (próxima dosis, cantidad de medicaciones/enfermedades)
@@ -75,7 +88,7 @@ router.get('/mascotas/:id', async (req, res, next) => {
     res.json({
       // zona: las horas de la medicación son las del dueño (la ficha calcula "hoy" y "ahora" con ella)
       mascota: { ...aPublica(m), es_dueno: propia, dueno: propia ? null : dueno.nombre, zona: dueno.zona },
-      medicaciones,
+      medicaciones: propia ? medicaciones : await conAvisoPropio(medicaciones, req.user.id, m.id),
       enfermedades,
       intervenciones,
       pesos,
@@ -105,13 +118,13 @@ router.post('/mascotas', async (req, res, next) => {
         await insertar(conn, 'pesos', { mascota_id: mascotaId, fecha: ahoraDe(req.user).fecha, peso_kg: datos.peso_kg });
       }
       for (const it of intervenciones) {
-        await insertarRegistro(conn, 'intervenciones', mascotaId, it.datos, it.medicaciones);
+        await insertarRegistro(conn, 'intervenciones', mascotaId, it.datos, it.medicaciones, req.user.id);
       }
       for (const en of enfermedades) {
-        await insertarRegistro(conn, 'enfermedades', mascotaId, en.datos, en.medicaciones);
+        await insertarRegistro(conn, 'enfermedades', mascotaId, en.datos, en.medicaciones, req.user.id);
       }
       for (const md of medicaciones) {
-        await insertarMedicacion(conn, { mascota_id: mascotaId, ...md });
+        await insertarMedicacion(conn, { mascota_id: mascotaId, ...md }, req.user.id);
       }
       return mascotaId;
     });

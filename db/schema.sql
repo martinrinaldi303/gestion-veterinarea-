@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS mascotas (
   fecha_nacimiento DATE NULL,
   fecha_deceso DATE NULL,                  -- seteada => baja lógica por deceso
   tipo_alimento VARCHAR(160) NULL,
+  alergias VARCHAR(500) NULL,              -- texto libre; NULL = nadie las cargó (no es "no tiene")
   foto VARCHAR(255) NULL,                  -- nombre de archivo dentro de uploads/
   notas TEXT NULL,
   activo TINYINT(1) NOT NULL DEFAULT 1,    -- baja lógica manual
@@ -84,7 +85,7 @@ CREATE TABLE IF NOT EXISTS medicaciones (
   frecuencia_valor INT NULL,               -- "cada cuánto": cantidad...
   frecuencia_unidad VARCHAR(10) NULL,      -- ...y unidad: horas / dias / semanas / meses / anios
   notas TEXT NULL,
-  notificado TINYINT(1) NOT NULL DEFAULT 0,
+  notificado TINYINT(1) NOT NULL DEFAULT 0,   -- ya se le avisó al DUEÑO (a cada cuidador: avisos_cuidador)
   activo TINYINT(1) NOT NULL DEFAULT 1,
   creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_med_mascota FOREIGN KEY (mascota_id)
@@ -99,6 +100,8 @@ CREATE TABLE IF NOT EXISTS dosis_aplicadas (
   medicacion_id INT NOT NULL,
   fecha DATE NOT NULL,
   hora CHAR(5) NULL,                       -- 'HH:MM' (sólo medicaciones cada N horas)
+  usuario_id INT NULL,                     -- quién la registró; NULL = anterior a este dato. Sin FK: si se
+                                           -- borra la cuenta, la dosis queda en el historial sin nombre
   creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_dosis_medicacion FOREIGN KEY (medicacion_id)
     REFERENCES medicaciones(id) ON DELETE CASCADE,
@@ -169,6 +172,19 @@ CREATE TABLE IF NOT EXISTS cuidadores (
     REFERENCES mascotas(id) ON DELETE CASCADE,
   UNIQUE KEY uq_cuidador (mascota_id, email),
   INDEX idx_cuidador_email (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Avisos a cuidadores: por qué dosis se le avisó por última vez a cada uno. Es el `notificado` de cada
+-- cuidador, pero guarda QUÉ dosis se avisó: al reprogramarse la próxima, vuelve a quedar pendiente sola.
+CREATE TABLE IF NOT EXISTS avisos_cuidador (
+  medicacion_id INT NOT NULL,
+  usuario_id INT NOT NULL,
+  proxima VARCHAR(16) NOT NULL,            -- 'YYYY-MM-DD' o 'YYYY-MM-DD HH:MM' (claveDosis, services/avisos.js)
+  PRIMARY KEY (medicacion_id, usuario_id),
+  CONSTRAINT fk_avc_medicacion FOREIGN KEY (medicacion_id)
+    REFERENCES medicaciones(id) ON DELETE CASCADE,
+  CONSTRAINT fk_avc_usuario FOREIGN KEY (usuario_id)
+    REFERENCES usuarios(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Notificaciones push: una fila por navegador o celular donde el usuario las activó.

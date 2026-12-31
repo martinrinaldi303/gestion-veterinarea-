@@ -77,7 +77,7 @@ router.get('/dashboard', async (req, res, next) => {
         q(
           `SELECT md.id, md.nombre, md.tipo, md.dosis, md.proxima_fecha, md.proxima_hora,
                   md.frecuencia_valor, md.frecuencia_unidad,
-                  m.id AS mascota_id, m.nombre AS mascota,
+                  m.id AS mascota_id, m.nombre AS mascota, m.alergias,
                   DATEDIFF(md.proxima_fecha, ?) AS dias, u.zona
            FROM medicaciones md JOIN mascotas m ON m.id = md.mascota_id
            JOIN usuarios u ON u.id = m.usuario_id

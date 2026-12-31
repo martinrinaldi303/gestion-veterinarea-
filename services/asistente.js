@@ -34,6 +34,7 @@ const EJEMPLOS = [
   'Próximos antiparasitarios',
   'Dosis aplicadas por mes',
   '¿Qué enfermedades tienen?',
+  '¿Quién tiene alergias?',
   '¿Está castrado {n}?',
   '¿Qué comen? / ¿Qué edad tienen?',
   'Contame de {n} (resumen de la ficha)',
@@ -217,8 +218,9 @@ const HANDLERS = {
       [ctx.uid, ...f.params, `${meses[0]}-01`]
     );
     const [ultimas] = await pool.query(
-      `SELECT d.fecha, md.nombre, m.nombre AS mascota
+      `SELECT d.fecha, md.nombre, m.nombre AS mascota, COALESCE(u.nombre, u.email) AS registrada_por
        FROM dosis_aplicadas d
+       LEFT JOIN usuarios u ON u.id = d.usuario_id
        JOIN medicaciones md ON md.id = d.medicacion_id
        JOIN mascotas m ON m.id = md.mascota_id
        WHERE m.id IN (SELECT a.mascota_id FROM acceso_mascotas a WHERE a.usuario_id = ?) AND md.activo = 1 ${f.sql}
@@ -231,7 +233,9 @@ const HANDLERS = {
     return {
       respuesta:
         `${p(total, 'En los últimos 12 meses se aplicó {n} dosis{de}.', 'En los últimos 12 meses se aplicaron {n} dosis{de}.', de(ctx))}\n` +
-        `${t('Últimas aplicaciones:')}\n${ultimas.map((r) => `- ${fecha(ctx, r.fecha)}: ${quien(ctx, r)}${r.nombre}`).join('\n')}`,
+        `${t('Últimas aplicaciones:')}\n${ultimas
+          .map((r) => `- ${fecha(ctx, r.fecha)}: ${quien(ctx, r)}${r.nombre}${r.registrada_por ? ` (${t('la registró {nombre}', { nombre: r.registrada_por })})` : ''}`)
+          .join('\n')}`,
       grafico: {
         tipo: 'bar',
         titulo: t('Dosis aplicadas por mes'),
@@ -419,6 +423,28 @@ const HANDLERS = {
     return { respuesta: `${t('Intervenciones{de}:', de(ctx))}\n${texto}`, grafico };
   },
 
+  // El campo "Alergias" de cada mascota, más las que se hayan cargado como enfermedad ("Alergia al
+  // polen"). Que no haya nada cargado no quiere decir que no tenga: se aclara siempre.
+  async alergias(ctx) {
+    const { t } = ctx;
+    const lista = ctx.mascota ? [ctx.mascota] : vivas(ctx);
+    const f = filtro(ctx);
+    const [enf] = await pool.query(
+      `SELECT e.nombre, e.mascota_id FROM enfermedades e JOIN mascotas m ON m.id = e.mascota_id
+       WHERE m.id IN (SELECT a.mascota_id FROM acceso_mascotas a WHERE a.usuario_id = ?) AND e.activo = 1
+         AND (e.nombre LIKE '%alerg%' OR e.nombre LIKE '%allerg%') ${f.sql}
+       ORDER BY e.nombre`,
+      [ctx.uid, ...f.params]
+    );
+    const filas = lista
+      .map((m) => ({ nombre: m.nombre, tiene: [m.alergias, ...enf.filter((e) => e.mascota_id === m.id).map((e) => e.nombre)].filter(Boolean) }))
+      .filter((x) => x.tiene.length);
+    if (!filas.length) {
+      return { respuesta: t('No hay alergias cargadas{de}. Si tiene alguna, agregala en su ficha, en "Editar".', de(ctx)) };
+    }
+    return { respuesta: `${t('Alergias:')}\n${filas.map((x) => `- ${x.nombre}: ${x.tiene.join(', ')}`).join('\n')}` };
+  },
+
   alimento(ctx) {
     const { t } = ctx;
     const lista = ctx.mascota ? [ctx.mascota] : vivas(ctx);
@@ -481,6 +507,7 @@ const HANDLERS = {
     else if (!m.activo) lineas.push(t('Está dada de baja.'));
     if (m.peso_kg != null) lineas.push(t('Peso: {peso}.', { peso: kg(ctx, m.peso_kg) }));
     if (m.tipo_alimento) lineas.push(t('Alimento: {alimento}.', { alimento: m.tipo_alimento }));
+    if (m.alergias) lineas.push(t('Alergias: {lista}.', { lista: m.alergias }));
 
     const meds = await medicaciones(ctx);
     const [enf] = await pool.query(
@@ -568,7 +595,7 @@ const HANDLERS = {
 // zona: la de la cuenta (usuarios.zona), para saber qué día es hoy.
 async function responder(usuarioId, pregunta, idioma = 'es', zona = null) {
   const [mascotas] = await pool.query(
-    `SELECT id, nombre, tipo_animal, peso_kg, fecha_nacimiento, fecha_deceso, tipo_alimento, activo
+    `SELECT id, nombre, tipo_animal, peso_kg, fecha_nacimiento, fecha_deceso, tipo_alimento, alergias, activo
      FROM mascotas m WHERE m.id IN (SELECT a.mascota_id FROM acceso_mascotas a WHERE a.usuario_id = ?) ORDER BY nombre`,
     [usuarioId]
   );

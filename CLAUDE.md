@@ -85,8 +85,10 @@ Cada mascota tiene un dueño (`mascotas.usuario_id`) y puede tener **cuidadores*
 consulta de "mis mascotas" filtra con `m.id IN (SELECT mascota_id FROM acceso_mascotas WHERE usuario_id = ?)`,
 **nunca** con `m.usuario_id = ?`. `mascotaDe` / `registroDe` (`lib/db.js`) hacen el join con la vista y traen
 `es_dueno`: un registro ajeno da **404**. Lo que sólo puede el dueño (dar de baja, reactivar, deceso, links
-compartidos, sumar o quitar cuidadores) pasa por `soloDueno`, que da **403** a un cuidador. Los avisos por
-correo van sólo al dueño; las notificaciones push, al dueño y a sus cuidadores.
+compartidos, sumar o quitar cuidadores) pasa por `soloDueno`, que da **403** a un cuidador. Los avisos
+(correo y push) le llegan a cada persona por las mascotas que ve, ver "Avisos por mail". Caso de uso real:
+un refugio carga los animales en su cuenta y suma a cada hogar de tránsito como cuidador del suyo; un hogar
+**nunca** puede enterarse de los animales de otro.
 
 ### Cuentas, roles y administración
 Multiusuario con Google: cada cuenta es una fila de `usuarios` y sólo ve lo suyo. El rol que vale
@@ -135,7 +137,11 @@ de datos de ese archivo corren siempre, así que tienen que ser idempotentes.
   `prepararMedicacion` calcula `proxima_fecha` cuando viene vacía. `POST /api/medicaciones/:id/aplicar`
   registra la dosis y reprograma la próxima; una aplicación anterior a la última sólo suma
   historial. Cambiar `proxima_fecha` o `proxima_hora` vuelve `notificado` a 0 (si queda igual, no).
-  Las vacunas son medicaciones con `tipo = 'vacuna'`.
+  Las vacunas son medicaciones con `tipo = 'vacuna'`. `dosis_aplicadas.usuario_id` es quién la registró
+  (NULL en las viejas): todo INSERT nuevo lo lleva, por eso `insertarMedicacion` e `insertarRegistro` reciben
+  `usuarioId`. Se muestra en la ficha (`registrada_por`) y no sale nunca por un link compartido.
+- **Alergias** (`mascotas.alergias`, texto libre): vacío es "nadie las cargó", no "no tiene"; ningún texto puede
+  decir que no tiene. `UI.notaAlergias` las muestra donde se da o se carga un remedio.
 - **Cada N horas: el reloj cuenta desde la última aplicación.** `hora_aplicacion` y `proxima_hora`
   ('HH:MM' en la zona del dueño, también `dosis_aplicadas.hora`) sólo existen con `frecuencia_unidad =
   'horas'`: ahí la hora de la última aplicación es obligatoria y `prepararMedicacion` calcula
@@ -234,7 +240,7 @@ Estilo gettext: **el texto en español es la clave** y `services/idiomas.js` tie
 ### Notificaciones push y app instalable
 `public/manifest.webmanifest` + `public/sw.js` (sin caché: sólo instalación y push). `services/push.js`
 (`web-push`, claves `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`, `npm run vapid`) manda un aviso junto con cada
-correo de `notificaciones.js` a todos los que ven la mascota; una suscripción vencida (404/410) se borra.
+correo de `notificaciones.js`, a la misma persona y con las mismas dosis; una suscripción vencida (404/410) se borra.
 Rutas en `routes/push.js`; en el front, `comun.js` ("Instalar la app", "Avisos en este dispositivo"). El
 navegador integrado de Claude no registra service workers: probar en Chrome.
 
@@ -255,17 +261,23 @@ avisos"; `Fechas.usarZona` fija la de la página. Cambiar de zona borra `aviso_u
 un día. Con el cambio de horario de verano, una dosis cada N horas se corre una hora ese día (la cuenta
 es de reloj).
 
+**Cada persona tiene su aviso**: con sus preferencias y las dosis de las mascotas que ve (propias y que
+cuida). La marca de "ya avisada" también es de cada una: `medicaciones.notificado` es la del **dueño** y
+`avisos_cuidador` la de cada cuidador, que guarda *qué* dosis se avisó (`claveDosis`), así que no hay que
+reiniciarla al reprogramar. Lo decide `faltaAvisar` (`services/avisos.js`, pura). Nunca armar un aviso con las
+dosis de una persona y mandárselo a otra: así un hogar de tránsito veía animales ajenos.
+
 `services/notificaciones.js` corre un cron **cada minuto**: a quien ya pasó su hora y no tiene
-`aviso_ultimo` de hoy le manda **un** correo con las dosis activas con `notificado = 0` y
-`proxima_fecha` dentro de su anticipación, y marca `notificado = 1` y `aviso_ultimo`. Si el SMTP
+`aviso_ultimo` de hoy le manda **un** correo con las dosis activas sin avisarle y
+`proxima_fecha` dentro de su anticipación, y las marca junto con `aviso_ultimo`. Si el SMTP
 falla no marca nada y reintenta a los 15 min. `services/mailer.js` sólo envía si hay `MAIL_HOST`
 **y** `MAIL_USER`; sin eso no se manda **ni se marca** nada (antes se marcaban dosis simuladas y se
 perdían los avisos). `POST /api/notificaciones/probar` corre el proceso en el momento para el
 usuario logueado. Una sola instancia de pm2: con varias, cada una mandaría los avisos.
 
-La medicación **cada N horas** no entra en ese resumen diario: el mismo cron le manda al dueño un
+La medicación **cada N horas** no entra en ese resumen diario: el mismo cron le manda a cada uno un
 correo ("Es hora de la dosis") cuando llega `proxima_fecha` + `proxima_hora`, sin mirar `aviso_hora`
-ni `aviso_dias` (sí `aviso_activo` y `aviso_email`), y marca `notificado = 1`. Una dosis de hace
+ni `aviso_dias` (sí `aviso_activo` y `aviso_email`), y la marca. Una dosis de hace
 más de un día ya no se avisa. La regla es pura y está testeada: `tocaDosisPorHora`
 (`services/avisos.js`).
 
