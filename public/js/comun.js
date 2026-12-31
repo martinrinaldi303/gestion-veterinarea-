@@ -1268,6 +1268,123 @@
     return user;
   }
 
+  // ---------------------------------------------------------------- stock de medicación
+  // Cuánto queda y para cuánto alcanza, ya en texto (el cálculo es Fechas.alcanceStock, el mismo del
+  // servidor). null si no se lleva la cuenta. med.zona: la del dueño.
+  const cantidadMed = (n, unidad) => Idiomas.cantidad(idioma, n, unidad);
+  function estadoStock(med) {
+    const a = Fechas.alcanceStock(med, { fecha: Fechas.hoyISO(undefined, med.zona), hora: Fechas.horaActual(undefined, med.zona) });
+    if (!a) return null;
+    const vars = { cantidad: cantidadMed(med.stock, med.stock_unidad) };
+    let detalle = '';
+    if (a.hasta) detalle = t('Alcanza hasta el {fecha}', { fecha: fechaYHora(a.hasta.fecha, a.hasta.hora) });
+    else if (a.dosis === 0) {
+      detalle = a.nivel === 0 && a.falta
+        ? t('Para la próxima dosis, el {fecha}, hace falta más', { fecha: fecha(a.falta.fecha) })
+        : t('No alcanza para la próxima dosis');
+    }
+    return {
+      ...a,
+      queda: Number(med.stock) === 1 ? t('Queda {cantidad}', vars) : t('Quedan {cantidad}', vars),
+      detalle,
+      insignia: a.nivel === 2 ? insignia(t('Hay que conseguir más'), 'critico', 'error') : a.nivel === 1 ? insignia(t('Queda poco'), 'aviso', 'schedule') : '',
+    };
+  }
+
+  const OPC_UNIDAD_STOCK = [['comprimidos', t('Comprimidos')], ['ml', t('Mililitros (ml)')], ['pipetas', t('Pipetas')], ['sobres', t('Sobres')], ['unidades', t('Unidades')]];
+
+  // Unidad y cantidad por dosis a partir de lo que ya está escrito en "Dosis" ("Medio comprimido",
+  // "2 ml"). Es sólo lo que aparece cargado en el formulario: se puede cambiar.
+  function sugerirStock(dosis) {
+    const s = normalizar(dosis);
+    let unidad = 'unidades';
+    if (/comprimid|pastill|tablet|capsul|\bpill/.test(s)) unidad = 'comprimidos';
+    else if (/\d\s*ml\b|mililitro/.test(s)) unidad = 'ml';
+    else if (/pipeta/.test(s)) unidad = 'pipetas';
+    else if (/sobre/.test(s)) unidad = 'sobres';
+    const entero = s.match(/(\d+(?:[.,]\d+)?)\s*(?:comprimid|pastill|tablet|capsul|pill|ml\b|mililitro|pipeta|sobre)/);
+    const yMedio = s.match(/(\d+)\s*y\s*medi[oa]/);
+    let n = 1;
+    if (yMedio) n = Number(yMedio[1]) + 0.5;
+    else if (/\bmedi[oa]\b|1\/2|\bhalf\b/.test(s)) n = 0.5;
+    else if (/\bcuarto\b|1\/4/.test(s)) n = 0.25;
+    else if (entero) n = Number(entero[1].replace(',', '.')) || 1;
+    return { stock_unidad: unidad, stock_por_dosis: n };
+  }
+
+  const tituloMed = (med) => `${esc(med.nombre)}${med.mascota ? ` · ${esc(med.mascota)}` : ''}`;
+
+  // Llegó más medicación: se suma a lo que había. Resuelve true si se guardó.
+  function sumarEntrega(med) {
+    return new Promise((resolve) => {
+      formularioModal({
+        titulo: t('Sumar entrega'),
+        subtitulo: tituloMed(med),
+        campos: [{
+          nombre: 'cantidad', etiqueta: t('Cuánto entregaron'), tipo: 'number', requerido: true, ancho: 'completo',
+          attrs: 'min="0.01" max="99999" step="0.01" inputmode="decimal"',
+          ayuda: t('Se suma a lo que ya hay: {cantidad}.', { cantidad: cantidadMed(med.stock || 0, med.stock_unidad) }),
+        }],
+        enviar: t('Sumar entrega'),
+        alCerrar: () => resolve(false),
+        alEnviar: async (d) => {
+          const r = await api(`/api/medicaciones/${med.id}/stock`, { metodo: 'POST', cuerpo: { accion: 'entrega', cantidad: d.cantidad } });
+          avisar(t('Entrega sumada. Ahora hay {cantidad}.', { cantidad: cantidadMed(r.stock, r.stock_unidad) }));
+          resolve(true);
+        },
+      });
+    });
+  }
+
+  // Empezar a llevar la cuenta de una medicación, o corregirla si lo que hay no coincide.
+  function controlarStock(med) {
+    const activo = med.stock != null;
+    const aviso = med.stock_aviso_dias == null ? Fechas.AVISO_STOCK : med.stock_aviso_dias;
+    const dias = [...new Set([3, 5, 7, 10, 15, 30, ...(aviso ? [aviso] : [])])].sort((a, b) => a - b);
+    return new Promise((resolve) => {
+      const modal = formularioModal({
+        titulo: activo ? t('Corregir stock') : t('Controlar stock'),
+        subtitulo: `${tituloMed(med)}. ${t('Cada dosis que se registra se descuenta sola.')}`,
+        campos: [
+          { nombre: 'cantidad', etiqueta: t('Cuánto hay ahora'), tipo: 'number', requerido: true, attrs: 'min="0" max="99999" step="0.01" inputmode="decimal"' },
+          { nombre: 'stock_unidad', etiqueta: t('Unidad'), tipo: 'select', opciones: OPC_UNIDAD_STOCK },
+          { nombre: 'stock_por_dosis', etiqueta: t('Cuánto se usa en cada dosis'), tipo: 'number', requerido: true, attrs: 'min="0.01" max="9999" step="0.01" inputmode="decimal"', ayuda: t('Medio comprimido es 0,5.') },
+          {
+            nombre: 'stock_aviso_dias', etiqueta: t('Avisar que queda poco'), tipo: 'select',
+            opciones: [...dias.map((n) => [String(n), t('{n} días antes de que falte', { n })]), ['0', t('No avisar')]],
+            ayuda: t('Elegí "No avisar" si es un tratamiento corto y no hay que conseguir más.'),
+          },
+        ],
+        valores: activo
+          ? { cantidad: med.stock, stock_unidad: med.stock_unidad || 'unidades', stock_por_dosis: med.stock_por_dosis || 1, stock_aviso_dias: String(aviso) }
+          : { cantidad: '', ...sugerirStock(med.dosis), stock_aviso_dias: String(aviso) },
+        extra: activo ? `<button type="button" class="btn btn-fantasma btn-sm self-start" data-dejar>${icono('close')}${t('Dejar de llevar la cuenta')}</button>` : '',
+        alCerrar: () => resolve(false),
+        alMontar(form) {
+          const dejar = form.querySelector('[data-dejar]');
+          if (!dejar) return;
+          dejar.addEventListener('click', async () => {
+            dejar.disabled = true;
+            try {
+              await api(`/api/medicaciones/${med.id}/stock`, { metodo: 'POST', cuerpo: { accion: 'dejar' } });
+              avisar(t('Listo. Ya no se lleva la cuenta de esta medicación.'));
+              resolve(true);
+              modal.cerrar();
+            } catch (e) {
+              avisar(e.message, 'error');
+              dejar.disabled = false;
+            }
+          });
+        },
+        alEnviar: async (d) => {
+          const r = await api(`/api/medicaciones/${med.id}/stock`, { metodo: 'POST', cuerpo: { accion: 'recuento', ...d } });
+          avisar(t('Stock guardado: {cantidad}.', { cantidad: cantidadMed(r.stock, r.stock_unidad) }));
+          resolve(true);
+        },
+      });
+    });
+  }
+
   // Modal "Registrar dosis" (lo usan el dashboard, la agenda y la ficha). Resuelve true si se registró.
   // med.zona: la del dueño de la mascota; la fecha y la hora que se proponen son las de ahí.
   function registrarDosis(med) {
@@ -1298,11 +1415,15 @@
           ...(porHoras ? [{ nombre: 'hora', etiqueta: t('Hora'), tipo: 'time', requerido: true, ayuda }] : []),
         ],
         valores: { fecha: hoy, hora: Fechas.horaActual(undefined, med.zona) },
+        extra: med.stock == null ? '' : `<label class="flex items-start gap-2 text-body-md cursor-pointer"><input type="checkbox" name="descontar" class="casilla mt-0.5" checked>
+          <span>${t('Descontar {cantidad} del stock', { cantidad: cantidadMed(med.stock_por_dosis || 1, med.stock_unidad) })} <span class="text-on-surface-variant">(${estadoStock(med).queda.toLowerCase()})</span></span></label>`,
         enviar: t('Registrar dosis'),
         alCerrar: () => resolve(false),
-        alEnviar: async (d) => {
+        alEnviar: async (d, form) => {
+          if (form.elements.descontar) d.descontar = form.elements.descontar.checked;
           const r = await api(`/api/medicaciones/${med.id}/aplicar`, { metodo: 'POST', cuerpo: d });
-          avisar(r.proxima_fecha ? t('Dosis registrada. Próxima: {fecha}.', { fecha: fechaYHora(r.proxima_fecha, r.proxima_hora) }) : t('Dosis registrada.'));
+          const stock = estadoStock({ ...med, ...r });
+          avisar(`${r.proxima_fecha ? t('Dosis registrada. Próxima: {fecha}.', { fecha: fechaYHora(r.proxima_fecha, r.proxima_hora) }) : t('Dosis registrada.')}${stock ? ` ${stock.queda}.` : ''}`);
           resolve(true);
         },
       });
@@ -1316,6 +1437,6 @@
     api, ErrorApi, avisar, abrirModal, confirmar, formularioModal, htmlCampo, abrirMenu, cerrarMenus,
     editorMedicaciones, validarMedicaciones, medicacionesParaEnviar, textoProximaDosis,
     iniciarPagina, marcarNav, recordarMascota, registrarDosis, activarBotonesTema, ponerTema,
-    abrirConfigAvisos, notaZonaDueno, notaAlergias,
+    abrirConfigAvisos, notaZonaDueno, notaAlergias, estadoStock, sumarEntrega, controlarStock, cantidadMed,
   };
 })();

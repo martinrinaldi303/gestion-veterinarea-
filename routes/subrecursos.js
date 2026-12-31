@@ -16,7 +16,7 @@ const {
   validarVinculo,
   sincronizarPeso,
 } = require('../lib/db');
-const { proximaDosis, momento } = require('../services/fechas');
+const { proximaDosis, momento, alcanceStock } = require('../services/fechas');
 const { ahoraDe, zonaDe } = require('../lib/zona');
 
 const router = express.Router();
@@ -141,11 +141,70 @@ router.post('/medicaciones/:id/aplicar', async (req, res, next) => {
       ? { fecha_aplicacion: aplicada, hora_aplicacion: horaAplicada, proxima_fecha: p ? p.fecha : null, proxima_hora: p ? p.hora : null }
       : { fecha_aplicacion: med.fecha_aplicacion, hora_aplicacion: med.hora_aplicacion, proxima_fecha: med.proxima_fecha, proxima_hora: med.proxima_hora };
 
-    await enTransaccion(async (conn) => {
+    // Con stock cargado, la dosis lo descuenta (salvo que se pida que no: una que se había olvidado
+    // anotar y que ya estaba contada). La resta la hace la base: dos personas a la vez no se pisan.
+    const descontar = med.stock != null && !(req.body && req.body.descontar === false);
+    const stock = await enTransaccion(async (conn) => {
+      // Primero se toma la fila: el INSERT de la dosis la bloquea para lectura (por la clave foránea) y
+      // después hay que escribirla; con dos personas a la vez, cada una esperaba a la otra (deadlock).
+      await conn.query('SELECT id FROM medicaciones WHERE id = ? FOR UPDATE', [id]);
       await insertar(conn, 'dosis_aplicadas', { medicacion_id: id, fecha: aplicada, hora: horaAplicada, usuario_id: req.user.id });
       if (moverPlan) await actualizar(conn, 'medicaciones', id, plan, ['notificado = 0']);
+      if (descontar) {
+        await conn.query('UPDATE medicaciones SET stock = GREATEST(0, stock - COALESCE(stock_por_dosis, 1)) WHERE id = ? AND stock IS NOT NULL', [id]);
+      }
+      return stockDe(conn, id);
     });
-    res.json({ ok: true, ...plan });
+    res.json({ ok: true, ...plan, ...stock });
+  } catch (e) {
+    next(e);
+  }
+});
+
+async function stockDe(db, id) {
+  const [[r]] = await db.query('SELECT stock, stock_unidad, stock_por_dosis, stock_aviso_dias FROM medicaciones WHERE id = ?', [id]);
+  return r;
+}
+
+// Stock de una medicación: 'entrega' suma lo que llegó, 'recuento' reemplaza lo que había por lo que se
+// contó (también es la primera carga) y 'dejar' deja de llevar la cuenta. Puede venir con la unidad,
+// cuánto se usa por dosis y con cuántos días avisar. Lo puede hacer cualquiera que cuide a la mascota.
+router.post('/medicaciones/:id/stock', async (req, res, next) => {
+  try {
+    const id = idValido(req.params.id);
+    const med = id && (await registroDe(pool, 'medicaciones', req.user.id, id));
+    if (!med || !med.activo) throw noEncontrado('Medicación no encontrada');
+
+    const { accion, cantidad, ...ajustes } = procesarCampos(SPEC.stock, req.body, { parcial: true });
+    if (!accion) throw errorValidacion('Falta completar: {campo}.', { campo: SPEC.stock.accion.etiqueta });
+    for (const k of Object.keys(ajustes)) if (ajustes[k] == null) delete ajustes[k]; // vacío = no cambiarlo
+    if (accion !== 'dejar') {
+      if (cantidad == null) throw errorValidacion('Falta completar: {campo}.', { campo: SPEC.stock.cantidad.etiqueta });
+      if (accion === 'entrega' && cantidad <= 0) throw errorValidacion('Escribí cuánto entregaron.');
+      if (med.stock == null) {
+        ajustes.stock_unidad = ajustes.stock_unidad || med.stock_unidad || 'unidades';
+        ajustes.stock_por_dosis = ajustes.stock_por_dosis || med.stock_por_dosis || 1;
+      }
+    }
+
+    const stock = await enTransaccion(async (conn) => {
+      if (accion === 'dejar') {
+        await conn.query('UPDATE medicaciones SET stock = NULL WHERE id = ?', [id]);
+        await conn.query('DELETE FROM avisos_stock WHERE medicacion_id = ?', [id]);
+        return stockDe(conn, id);
+      }
+      await actualizar(conn, 'medicaciones', id, ajustes);
+      await conn.query(`UPDATE medicaciones SET stock = ${accion === 'entrega' ? 'COALESCE(stock, 0) + ?' : '?'} WHERE id = ?`, [cantidad, id]);
+      const r = await stockDe(conn, id);
+      // Un recuento que sólo cambia los ajustes (cuándo avisar) no es un movimiento.
+      if (accion === 'entrega' || Number(med.stock) !== Number(r.stock) || med.stock == null) {
+        await insertar(conn, 'stock_movimientos', {
+          medicacion_id: id, usuario_id: req.user.id, tipo: accion, cantidad, queda: r.stock, fecha: ahoraDe(req.user).fecha,
+        });
+      }
+      return r;
+    });
+    res.json({ ok: true, ...stock });
   } catch (e) {
     next(e);
   }

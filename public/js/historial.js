@@ -333,6 +333,29 @@
   const ultimaDosis = (md) =>
     F.aplicaciones.find((a) => a.medicacion_id === md.id && a.fecha === md.fecha_aplicacion && (a.hora || null) === (md.hora_aplicacion || null));
 
+  // Cuánto queda de la medicación, con sus botones; si nadie lleva la cuenta, el botón para empezar.
+  function filaStock(md) {
+    const e = UI.estadoStock({ ...md, zona: F.mascota.zona });
+    if (!e) {
+      return deBaja() ? '' : `<button type="button" class="btn btn-fantasma btn-sm self-start no-imprimir" data-stock="${md.id}" aria-label="${t('Controlar stock de {nombre}', { nombre: esc(md.nombre) })}">${icono('inventory_2')}${t('Controlar stock')}</button>`;
+    }
+    const m = F.entregas.find((x) => x.medicacion_id === md.id);
+    const vars = m && { cantidad: UI.cantidadMed(m.cantidad, md.stock_unidad), fecha: fecha(m.fecha) };
+    const ultima = m
+      ? `<p class="text-body-sm text-on-surface-variant break-words">${m.tipo === 'entrega' ? t('Última entrega: {cantidad} el {fecha}', vars) : t('Último recuento: {cantidad} el {fecha}', vars)}${m.registrada_por ? ` · ${t('La registró {nombre}', { nombre: esc(m.registrada_por) })}` : ''}</p>`
+      : '';
+    return `<div class="flex flex-col md:flex-row md:items-center justify-between gap-3 p-3 rounded-lg bg-surface-container-lowest" data-fila-stock="${md.id}">
+      <div class="flex items-start gap-2.5 min-w-0">${icono('inventory_2', 'text-primary mt-0.5', 18)}
+        <div class="min-w-0"><p class="flex flex-wrap items-center gap-2 text-label-md">${e.queda}${e.insignia}</p>
+        ${e.detalle ? `<p class="text-body-sm text-on-surface-variant">${e.detalle}</p>` : ''}${ultima}</div>
+      </div>
+      ${deBaja() ? '' : `<div class="flex flex-wrap gap-2 shrink-0 no-imprimir">
+        <button type="button" class="btn btn-secundario btn-sm" data-entrega="${md.id}">${icono('add')}${t('Sumar entrega')}</button>
+        <button type="button" class="btn btn-fantasma btn-sm" data-stock="${md.id}">${icono('edit')}${t('Corregir')}</button>
+      </div>`}
+    </div>`;
+  }
+
   function tarjetaMedicacion(md) {
     const frec = Fechas.describirFrecuencia(md.frecuencia_valor, md.frecuencia_unidad);
     const para = paraQue(md);
@@ -354,6 +377,7 @@
         <div><dt class="etiqueta">${t('Próxima dosis')}</dt><dd class="mt-1 flex flex-col items-start gap-1">${md.proxima_fecha ? `<span class="text-label-md num">${fechaYHora(md.proxima_fecha, md.proxima_hora)}</span>` : ''}${insigniaDosis(md.proxima_fecha, md.proxima_hora)}</dd></div>
         <div><dt class="etiqueta">${t('Aviso por correo')}</dt><dd class="mt-1 text-body-sm flex items-start gap-1.5">${estadoAviso(md)}</dd></div>
       </dl>
+      ${filaStock(md)}
       ${md.notas ? `<p class="text-body-sm text-on-surface-variant whitespace-pre-line">${esc(md.notas)}</p>` : ''}
     </article>`;
   }
@@ -1198,6 +1222,9 @@
     else if (d.aplicar) {
       const med = buscarRegistro('medicaciones', d.aplicar);
       if (med && (await registrarDosis({ ...med, mascota: F.mascota.nombre, zona: F.mascota.zona, alergias: F.mascota.alergias }))) await cargar();
+    } else if (d.entrega || d.stock) {
+      const med = { ...buscarRegistro('medicaciones', d.entrega || d.stock), mascota: F.mascota.nombre, zona: F.mascota.zona };
+      if (await (d.entrega ? UI.sumarEntrega(med) : UI.controlarStock(med))) await cargar();
     } else if (d.editarReg) {
       const [tabla, rid] = d.editarReg.split(':');
       abrirFormulario(tabla, buscarRegistro(tabla, rid));

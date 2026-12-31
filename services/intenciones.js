@@ -23,6 +23,13 @@ const INTENCIONES = [
       'help', 'what can i ask', 'what do you know', 'examples', 'command'],
   ],
   ['alergias', ['alerg', 'allerg']], // va primero: "¿es alérgico a alguna medicación?" no pregunta por la próxima dosis
+  // "¿cuántas pastillas quedan?", "¿qué hay que comprar?". Antes que `proximas`, que se queda con "pastilla".
+  [
+    'stock',
+    ['stock', 'cuanto queda', 'cuantas queda', 'cuantos queda', 'cuantas pastillas', 'cuantos comprimidos', 'queda poc', 'quedan poc',
+      'que pedir', 'hay que comprar', 'que comprar', 'reponer', 'alcanza', 'se termin', 'se acab',
+      'run out', 'running low', 'running out', 'refill', 'restock', 'how many pills', 'how many tablets', 'need to buy', 'need to order'],
+  ],
   [
     'frecuencia',
     ['cada cuanto', 'cada cuantos', 'cada cuantas', 'frecuencia', 'seguido', 'cuantas veces',

@@ -133,6 +133,8 @@
         ${kpi(t('Enfermedades activas'), k.enfermedades, 'stethoscope', t('Activas o crónicas'))}
       </section>
 
+      ${tarjetaPorPedir(d.porPedir)}
+
       <section class="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-6 mt-6">
         <div class="tarjeta xl:col-span-7 min-w-0 overflow-hidden">
           <div class="tarjeta-cabecera">
@@ -178,6 +180,11 @@
         if (await registrarDosis(a)) mostrar();
       })
     );
+    contenido.querySelectorAll('[data-entrega]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        if (await UI.sumarEntrega(d.porPedir[b.dataset.entrega])) mostrar();
+      })
+    );
   }
 
   function kpi(etiqueta, valor, ic, detalle, critico = false) {
@@ -189,6 +196,30 @@
       <p class="text-[2rem] leading-none font-semibold">${valor}</p>
       <p class="text-body-sm ${critico ? 'text-error font-medium' : 'text-on-surface-variant'}">${detalle}</p>
     </div>`;
+  }
+
+  // Medicación que se termina, de todas las mascotas juntas. Sin nada para conseguir, no aparece.
+  function tarjetaPorPedir(lista) {
+    if (!lista.length) return '';
+    return `<section class="tarjeta overflow-hidden mt-6" data-por-pedir>
+      <div class="tarjeta-cabecera"><div class="flex items-center gap-3 min-w-0">${icono('inventory_2', 'text-primary', 22)}
+        <div class="min-w-0"><h2 class="text-headline-md">${t('Medicación para conseguir')}</h2>
+        <p class="text-body-sm text-on-surface-variant mt-0.5">${t('Queda poca o ya no alcanza para la próxima dosis')}</p></div></div></div>
+      <div class="overflow-x-auto"><table class="tabla tabla-movil">
+        <thead><tr><th>${t('Mascota')}</th><th>${t('Medicación')}</th><th>${t('Queda')}</th><th>${t('Estado')}</th><th class="der"><span class="sr-only">${t('Acciones')}</span></th></tr></thead>
+        <tbody>${lista
+          .map((md, i) => {
+            const e = UI.estadoStock(md);
+            return `<tr>
+              <td data-etiqueta="${t('Mascota')}"><a class="font-medium hover:underline" href="/historial.html?id=${md.mascota_id}">${esc(md.mascota)}</a></td>
+              <td data-etiqueta="${t('Medicación')}"><span class="break-words min-w-0">${esc(md.nombre)}</span></td>
+              <td data-etiqueta="${t('Queda')}"><span><span class="block num">${UI.cantidadMed(md.stock, md.stock_unidad)}</span><span class="block text-body-sm text-on-surface-variant">${e.detalle}</span></span></td>
+              <td data-etiqueta="${t('Estado')}">${e.insignia}</td>
+              <td class="der acciones"><button type="button" class="btn btn-secundario btn-sm" data-entrega="${i}">${icono('add')}<span>${t('Sumar entrega')}</span></button></td>
+            </tr>`;
+          })
+          .join('')}</tbody></table></div>
+    </section>`;
   }
 
   function tablaAgenda(agenda) {
@@ -708,7 +739,8 @@
   // Dosis y, si se indicó para una enfermedad o intervención, para cuál.
   function detalleMed(md) {
     const para = md.enfermedad || md.intervencion;
-    const partes = [esc(md.dosis), para ? t('Para {cosa}', { cosa: esc(para) }) : ''].filter(Boolean);
+    const stock = UI.estadoStock(md);
+    const partes = [esc(md.dosis), para ? t('Para {cosa}', { cosa: esc(para) }) : '', stock ? stock.queda : ''].filter(Boolean);
     return partes.length ? `<span class="block text-body-sm text-on-surface-variant">${partes.join(' · ')}</span>` : '';
   }
 

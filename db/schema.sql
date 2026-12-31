@@ -85,6 +85,10 @@ CREATE TABLE IF NOT EXISTS medicaciones (
   frecuencia_valor INT NULL,               -- "cada cuánto": cantidad...
   frecuencia_unidad VARCHAR(10) NULL,      -- ...y unidad: horas / dias / semanas / meses / anios
   notas TEXT NULL,
+  stock DECIMAL(9,2) NULL,                 -- cuánto queda; NULL = no se lleva la cuenta
+  stock_unidad VARCHAR(20) NULL,           -- comprimidos / ml / pipetas / sobres / unidades
+  stock_por_dosis DECIMAL(7,2) NULL,       -- cuánto se gasta en cada dosis (0.5 = medio comprimido)
+  stock_aviso_dias INT NULL,               -- con cuántos días avisar que se termina; 0 = no avisar
   notificado TINYINT(1) NOT NULL DEFAULT 0,   -- ya se le avisó al DUEÑO (a cada cuidador: avisos_cuidador)
   activo TINYINT(1) NOT NULL DEFAULT 1,
   creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -184,6 +188,35 @@ CREATE TABLE IF NOT EXISTS avisos_cuidador (
   CONSTRAINT fk_avc_medicacion FOREIGN KEY (medicacion_id)
     REFERENCES medicaciones(id) ON DELETE CASCADE,
   CONSTRAINT fk_avc_usuario FOREIGN KEY (usuario_id)
+    REFERENCES usuarios(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Entregas y recuentos del stock de una medicación. Lo que se gasta en cada dosis no va acá: está en
+-- dosis_aplicadas.
+CREATE TABLE IF NOT EXISTS stock_movimientos (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  medicacion_id INT NOT NULL,
+  usuario_id INT NULL,                     -- quién lo cargó (sin FK, como en dosis_aplicadas)
+  tipo VARCHAR(12) NOT NULL,               -- entrega (se suma) / recuento (reemplaza lo que había)
+  cantidad DECIMAL(9,2) NOT NULL,
+  queda DECIMAL(9,2) NOT NULL,             -- cuánto quedó después
+  fecha DATE NOT NULL,
+  creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_stock_medicacion FOREIGN KEY (medicacion_id)
+    REFERENCES medicaciones(id) ON DELETE CASCADE,
+  INDEX idx_stock_medicacion (medicacion_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Avisos de que se termina una medicación: hasta qué nivel se le avisó a cada persona (alcanceStock,
+-- services/fechas.js). Si llega una entrega y el nivel baja, la marca baja con él.
+CREATE TABLE IF NOT EXISTS avisos_stock (
+  medicacion_id INT NOT NULL,
+  usuario_id INT NOT NULL,
+  nivel TINYINT NOT NULL,                  -- 1 = queda poco, 2 = no alcanza para la próxima dosis
+  PRIMARY KEY (medicacion_id, usuario_id),
+  CONSTRAINT fk_avs_medicacion FOREIGN KEY (medicacion_id)
+    REFERENCES medicaciones(id) ON DELETE CASCADE,
+  CONSTRAINT fk_avs_usuario FOREIGN KEY (usuario_id)
     REFERENCES usuarios(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

@@ -16,6 +16,8 @@ ingreso con **Google**, un **dashboard** y un **asistente** que responde con gr�
   PDF) y versión para imprimir.
 - **Registrar dosis**: un botón y la próxima se programa sola según la frecuencia. En la ficha queda
   quién registró cada una.
+- **Stock de medicación** (opcional): cuánto queda, hasta cuándo alcanza y aviso antes de que falte. Cada
+  dosis registrada se descuenta sola y el Dashboard junta todo lo que hay que conseguir.
 - **Alergias**: a la vista en la ficha y cada vez que se le da o se le carga un remedio.
 - **Compartir por link y QR** el carnet de vacunación o la ficha completa: se abre sin cuenta, es
   de sólo lectura, siempre muestra lo último cargado y se puede dejar de compartir cuando quieras.

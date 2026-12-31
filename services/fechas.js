@@ -152,6 +152,51 @@
     return Math.round((Date.UTC(b.y, b.m - 1, b.d) - Date.UTC(a.y, a.m - 1, a.d)) / 86400000);
   }
 
+  // ---- stock de una medicación
+  const UNIDADES_STOCK = ['comprimidos', 'ml', 'pipetas', 'sobres', 'unidades'];
+  const AVISO_STOCK = 7; // días de anticipación si nadie eligió otra cosa
+  const DIAS_POR_UNIDAD = { horas: 1 / 24, dias: 1, semanas: 7, meses: 30, anios: 365 };
+  const MAX_DIAS_STOCK = 3650; // más de diez años: no tiene sentido dar una fecha
+
+  // Para cuánto alcanza lo que queda. med: la fila de la medicación (stock, stock_por_dosis,
+  // stock_aviso_dias, proxima_fecha...). ahora: { fecha, hora } en la zona del dueño.
+  // null si no se lleva la cuenta. Si no:
+  //   dosis  cuántas dosis completas quedan
+  //   hasta  la última dosis que se puede dar { fecha, hora }, o null (ninguna, o sin frecuencia)
+  //   falta  la primera que ya no se puede dar: para ese día hay que tener más
+  //   dias   días de hoy a `falta`
+  //   nivel  0 alcanza, 1 queda poco, 2 no alcanza para la próxima dosis
+  // El nivel mira cuándo hace falta la próxima, no sólo cuánto queda: una pipeta cada 3 meses se
+  // termina el día que se pone, pero recién hay que pedir otra cerca de la siguiente.
+  function alcanceStock(med, ahora) {
+    if (med.stock == null) return null;
+    const porDosis = Number(med.stock_por_dosis) || 1;
+    const dosis = Math.floor(Number(med.stock) / porDosis + 1e-9);
+    const aviso = med.stock_aviso_dias == null ? AVISO_STOCK : Number(med.stock_aviso_dias);
+    const r = { dosis, hasta: null, falta: null, dias: null, nivel: 0 };
+
+    const valor = Number(med.frecuencia_valor);
+    const unidad = med.frecuencia_unidad;
+    const conPlan = med.proxima_fecha && Number.isInteger(valor) && valor > 0 && UNIDADES.includes(unidad);
+    if (conPlan && dosis * valor * DIAS_POR_UNIDAD[unidad] <= MAX_DIAS_STOCK) {
+      const horas = esPorHoras(unidad);
+      // Una dosis atrasada se da ahora: contar desde la fecha vieja daría una que ya pasó.
+      let base = { fecha: String(med.proxima_fecha).slice(0, 10), hora: horas ? med.proxima_hora : null };
+      if (momento(base.fecha, base.hora) < momento(ahora.fecha, horas ? ahora.hora : null)) {
+        base = { fecha: ahora.fecha, hora: horas ? ahora.hora : null };
+      }
+      const despues = (n) => (n === 0 ? base : proximaDosis(base.fecha, base.hora, valor * n, unidad));
+      r.falta = despues(dosis);
+      r.hasta = dosis > 0 ? despues(dosis - 1) : null;
+      r.dias = r.falta ? diasEntre(ahora.fecha, r.falta.fecha) : null;
+    }
+    if (aviso > 0) {
+      const cerca = r.dias == null ? !conPlan && dosis === 0 : r.dias <= aviso;
+      if (cerca) r.nivel = dosis === 0 ? 2 : 1;
+    }
+    return r;
+  }
+
   // Años cumplidos a una fecha dada.
   function edadAnios(nacimiento, hoy = hoyISO()) {
     if (!esFechaValida(nacimiento) || !esFechaValida(hoy)) return null;
@@ -188,6 +233,9 @@
     proximaDosis,
     momento,
     diasEntre,
+    UNIDADES_STOCK,
+    AVISO_STOCK,
+    alcanceStock,
     edadAnios,
     describirFrecuencia,
   };

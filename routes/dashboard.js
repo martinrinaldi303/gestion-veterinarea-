@@ -2,6 +2,7 @@ const express = require('express');
 const pool = require('../db/pool');
 const { requireAuth } = require('../middleware/auth');
 const { ahoraDe, zonaDe } = require('../lib/zona');
+const { alcanceStock } = require('../services/fechas');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -28,7 +29,7 @@ router.get('/dashboard', async (req, res, next) => {
     const hoy = ahora.fecha;
     const meses = ultimosMeses(hoy);
 
-    const [kpis, porTipo, medicacionesPorTipo, dosis, pesos, enfermedades, agenda] =
+    const [kpis, porTipo, medicacionesPorTipo, dosis, pesos, enfermedades, agenda, conStock] =
       await Promise.all([
         q(
           `SELECT
@@ -76,7 +77,7 @@ router.get('/dashboard', async (req, res, next) => {
         ),
         q(
           `SELECT md.id, md.nombre, md.tipo, md.dosis, md.proxima_fecha, md.proxima_hora,
-                  md.frecuencia_valor, md.frecuencia_unidad,
+                  md.frecuencia_valor, md.frecuencia_unidad, md.stock, md.stock_unidad, md.stock_por_dosis,
                   m.id AS mascota_id, m.nombre AS mascota, m.alergias,
                   DATEDIFF(md.proxima_fecha, ?) AS dias, u.zona
            FROM medicaciones md JOIN mascotas m ON m.id = md.mascota_id
@@ -86,7 +87,22 @@ router.get('/dashboard', async (req, res, next) => {
            ORDER BY md.proxima_fecha, md.proxima_hora, m.nombre LIMIT 50`,
           [hoy, uid, hoy]
         ),
+        q(
+          `SELECT md.id, md.nombre, md.tipo, md.dosis, md.proxima_fecha, md.proxima_hora, md.frecuencia_valor, md.frecuencia_unidad,
+                  md.stock, md.stock_unidad, md.stock_por_dosis, md.stock_aviso_dias,
+                  m.id AS mascota_id, m.nombre AS mascota, u.zona
+           FROM medicaciones md JOIN mascotas m ON m.id = md.mascota_id
+           JOIN usuarios u ON u.id = m.usuario_id
+           WHERE ${VIVAS} AND md.activo = 1 AND md.stock IS NOT NULL`,
+          [uid]
+        ),
       ]);
+
+    // Lo que hay que pedir, de todas las mascotas juntas: primero lo que se necesita antes.
+    const porPedir = conStock
+      .map((md) => ({ ...md, zona: zonaDe(md), alcance: alcanceStock(md, ahoraDe(md)) }))
+      .filter((md) => md.alcance.nivel > 0)
+      .sort((a, b) => b.alcance.nivel - a.alcance.nivel || (a.alcance.dias ?? 0) - (b.alcance.dias ?? 0) || a.mascota.localeCompare(b.mascota));
 
     // Meses sin dosis = 0 (la serie siempre tiene 12 puntos)
     const porMes = new Map(dosis.map((r) => [r.mes, r.valor]));
@@ -97,6 +113,7 @@ router.get('/dashboard', async (req, res, next) => {
       dosisPorMes: meses.map((mes) => ({ etiqueta: mes, valor: porMes.get(mes) || 0 })),
       pesos,
       enfermedadesPorEstado: enfermedades,
+      porPedir,
       agenda: agenda.map((a) => ({ ...a, zona: zonaDe(a) })), // las horas son las del dueño
     });
   } catch (e) {

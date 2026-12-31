@@ -1,8 +1,8 @@
 const pool = require('../db/pool');
 const { detectar, normalizar } = require('./intenciones');
 const { ahoraDe } = require('../lib/zona');
-const { diasEntre, edadAnios, describirFrecuencia } = require('./fechas');
-const { traducir, normalizarIdioma, fechaCorta, MESES_CORTOS, LOCALES } = require('./idiomas');
+const { diasEntre, edadAnios, describirFrecuencia, alcanceStock } = require('./fechas');
+const { traducir, normalizarIdioma, fechaCorta, cantidad, MESES_CORTOS, LOCALES } = require('./idiomas');
 
 // Asistente por reglas: entiende la pregunta (services/intenciones.js), consulta los datos
 // del usuario y devuelve { respuesta, grafico? }. El gráfico se dibuja a la derecha del chat.
@@ -35,6 +35,7 @@ const EJEMPLOS = [
   'Dosis aplicadas por mes',
   '¿Qué enfermedades tienen?',
   '¿Quién tiene alergias?',
+  '¿Qué medicación hay que comprar?',
   '¿Está castrado {n}?',
   '¿Qué comen? / ¿Qué edad tienen?',
   'Contame de {n} (resumen de la ficha)',
@@ -82,8 +83,9 @@ async function medicaciones(ctx, { tipo, futuras, atrasadas } = {}) {
     params.push(ctx.hoy);
   }
   const [rows] = await pool.query(
-    `SELECT md.*, m.nombre AS mascota FROM medicaciones md
+    `SELECT md.*, m.nombre AS mascota, u.zona FROM medicaciones md
      JOIN mascotas m ON m.id = md.mascota_id
+     JOIN usuarios u ON u.id = m.usuario_id
      WHERE m.id IN (SELECT a.mascota_id FROM acceso_mascotas a WHERE a.usuario_id = ?) AND m.activo = 1 AND m.fecha_deceso IS NULL AND md.activo = 1
        ${f.sql}${extra}
      ORDER BY md.proxima_fecha IS NULL, md.proxima_fecha, md.proxima_hora, m.nombre LIMIT 40`,
@@ -421,6 +423,31 @@ const HANDLERS = {
       };
     }
     return { respuesta: `${t('Intervenciones{de}:', de(ctx))}\n${texto}`, grafico };
+  },
+
+  // Cuánto queda de cada medicación con stock cargado; primero lo que hay que conseguir antes.
+  async stock(ctx) {
+    const { t } = ctx;
+    const filas = (await medicaciones(ctx))
+      .filter((r) => r.stock != null)
+      .map((r) => ({ ...r, alcance: alcanceStock(r, ahoraDe(r)) }))
+      .sort((a, b) => b.alcance.nivel - a.alcance.nivel || (a.alcance.dias ?? 1e6) - (b.alcance.dias ?? 1e6));
+    if (!filas.length) {
+      return { respuesta: t('No se está llevando la cuenta de ninguna medicación{de}. En la ficha, en cada medicación, tocá "Controlar stock".', de(ctx)) };
+    }
+    const linea = (r) => {
+      const queda = cantidad(ctx.idioma, r.stock, r.stock_unidad);
+      const alcanza = r.alcance.hasta
+        ? t('alcanza hasta el {fecha}', { fecha: fecha(ctx, r.alcance.hasta.fecha) })
+        : r.alcance.dosis === 0 ? t('no alcanza para la próxima dosis') : '';
+      return `- ${quien(ctx, r)}${r.nombre}: ${[queda, alcanza].filter(Boolean).join(', ')}`;
+    };
+    const pedir = filas.filter((r) => r.alcance.nivel > 0);
+    const resto = filas.filter((r) => r.alcance.nivel === 0);
+    const partes = [];
+    partes.push(pedir.length ? `${t('Hay que conseguir más{de}:', de(ctx))}\n${pedir.map(linea).join('\n')}` : t('Por ahora no hace falta conseguir medicación{de}.', de(ctx)));
+    if (resto.length) partes.push(`${t('De esto todavía hay:')}\n${resto.map(linea).join('\n')}`);
+    return { respuesta: partes.join('\n\n') };
   },
 
   // El campo "Alergias" de cada mascota, más las que se hayan cargado como enfermedad ("Alergia al

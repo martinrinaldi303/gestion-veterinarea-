@@ -82,7 +82,7 @@ router.get('/mascotas', async (req, res, next) => {
 router.get('/mascotas/:id', async (req, res, next) => {
   try {
     const m = await cargar(req);
-    const { medicaciones, enfermedades, intervenciones, pesos, carnets, aplicaciones } = await datosFicha(pool, m.id);
+    const { medicaciones, enfermedades, intervenciones, pesos, carnets, aplicaciones, entregas } = await datosFicha(pool, m.id);
     const propia = Number(m.es_dueno) === 1;
     const dueno = await datosDueno(m.usuario_id);
     res.json({
@@ -95,6 +95,7 @@ router.get('/mascotas/:id', async (req, res, next) => {
       // el nombre del archivo en el disco nunca sale del servidor
       carnets: carnets.map(({ archivo, ...c }) => ({ ...c, url: `/api/carnets/${c.id}/archivo` })),
       aplicaciones,
+      entregas,
     });
   } catch (e) {
     next(e);

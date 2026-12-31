@@ -24,6 +24,10 @@ const COLUMNAS = [
   { tabla: 'medicaciones', columna: 'proxima_hora', definicion: 'CHAR(5) NULL AFTER proxima_fecha' },
   { tabla: 'dosis_aplicadas', columna: 'hora', definicion: 'CHAR(5) NULL AFTER fecha' },
   { tabla: 'dosis_aplicadas', columna: 'usuario_id', definicion: 'INT NULL AFTER hora' },
+  { tabla: 'medicaciones', columna: 'stock', definicion: 'DECIMAL(9,2) NULL AFTER notas' },
+  { tabla: 'medicaciones', columna: 'stock_unidad', definicion: 'VARCHAR(20) NULL AFTER stock' },
+  { tabla: 'medicaciones', columna: 'stock_por_dosis', definicion: 'DECIMAL(7,2) NULL AFTER stock_unidad' },
+  { tabla: 'medicaciones', columna: 'stock_aviso_dias', definicion: 'INT NULL AFTER stock_por_dosis' },
   { tabla: 'mascotas', columna: 'alergias', definicion: 'VARCHAR(500) NULL AFTER tipo_alimento' },
 ];
 
