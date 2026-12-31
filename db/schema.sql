@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS usuarios (
   foto_url VARCHAR(512),
   rol VARCHAR(20) NOT NULL DEFAULT 'usuario',   -- usuario / admin (ADMIN_EMAILS siempre es admin)
   estado VARCHAR(20) NOT NULL DEFAULT 'activo', -- activo / suspendido (nada se borra)
+  sin_cargo TINYINT(1) NOT NULL DEFAULT 0, -- 1 = refugio al que se le prometió no cobrarle nunca
   ultimo_ingreso DATETIME NULL,
   -- Preferencias de avisos por correo de cada usuario (services/avisos.js)
   aviso_activo TINYINT(1) NOT NULL DEFAULT 1,

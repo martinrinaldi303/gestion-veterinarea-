@@ -58,6 +58,15 @@ test('siempre queda al menos un administrador activo', () => {
   assert.equal(validarCambio({ ...base, adminsActivos: 2, cambios: { rol: 'usuario' } }), null);
 });
 
+test('la marca de refugio sin cargo no choca con las reglas de rol y estado', () => {
+  const jefe = { id: 1, email: 'jefe@gmail.com', rol: 'admin', estado: 'activo' };
+  const base = { actorId: 1, objetivo: jefe, admins: ADMINS, adminsActivos: 1 };
+  assert.equal(validarCambio({ ...base, cambios: { sin_cargo: 1 } }), null);
+  assert.equal(validarCambio({ ...base, cambios: { sin_cargo: 0 } }), null);
+  // Y no sirve para colar otro cambio.
+  assert.match(validarCambio({ ...base, cambios: { sin_cargo: 1, estado: 'suspendido' } }), /fijo/);
+});
+
 test('cambios permitidos devuelven null', () => {
   const usuario = { id: 9, email: 'caro@gmail.com', rol: 'usuario', estado: 'activo' };
   const base = { actorId: 5, objetivo: usuario, admins: ADMINS, adminsActivos: 1 };

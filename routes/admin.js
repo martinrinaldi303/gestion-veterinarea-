@@ -71,7 +71,7 @@ router.get('/admin/servidor', async (req, res, next) => {
 router.get('/admin/usuarios', async (req, res, next) => {
   try {
     const [filas] = await pool.query(
-      `SELECT u.id, u.email, u.nombre, u.foto_url, u.rol, u.estado, u.ultimo_ingreso, u.creado_en,
+      `SELECT u.id, u.email, u.nombre, u.foto_url, u.rol, u.estado, u.sin_cargo, u.ultimo_ingreso, u.creado_en,
               (u.google_id IS NOT NULL OR u.ultimo_ingreso IS NOT NULL) AS ingreso,
               (SELECT COUNT(*) FROM mascotas m
                 WHERE m.usuario_id = u.id AND m.activo = 1 AND m.fecha_deceso IS NULL) AS mascotas
@@ -88,6 +88,7 @@ router.get('/admin/usuarios', async (req, res, next) => {
         rol: rolEfectivo(f, admins),
         adminFijo: esAdminFijo(f.email, admins),
         estado: f.estado,
+        sin_cargo: Boolean(f.sin_cargo),
         pendiente: !f.ingreso,
         ultimo_ingreso: f.ultimo_ingreso,
         creado_en: f.creado_en,
@@ -119,7 +120,7 @@ router.post('/admin/usuarios', async (req, res, next) => {
   }
 });
 
-// Cambiar rol (usuario/admin) o estado (activo/suspendido). Nada se borra.
+// Cambiar rol (usuario/admin), estado (activo/suspendido) o la marca de refugio sin cargo. Nada se borra.
 router.put('/admin/usuarios/:id', async (req, res, next) => {
   try {
     const id = idValido(req.params.id);
@@ -135,6 +136,10 @@ router.put('/admin/usuarios/:id', async (req, res, next) => {
     if (req.body.estado !== undefined) {
       if (!ESTADOS.includes(req.body.estado)) throw errorValidacion('Estado no permitido.');
       cambios.estado = req.body.estado;
+    }
+    if (req.body.sin_cargo !== undefined) {
+      if (typeof req.body.sin_cargo !== 'boolean') throw errorValidacion('Valor no permitido.');
+      cambios.sin_cargo = req.body.sin_cargo ? 1 : 0;
     }
     if (!Object.keys(cambios).length) throw errorValidacion('No hay cambios.');
 

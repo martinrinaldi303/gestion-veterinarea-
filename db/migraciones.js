@@ -7,6 +7,7 @@ const COLUMNAS = [
   { tabla: 'usuarios', columna: 'rol', definicion: "VARCHAR(20) NOT NULL DEFAULT 'usuario' AFTER foto_url" },
   { tabla: 'usuarios', columna: 'estado', definicion: "VARCHAR(20) NOT NULL DEFAULT 'activo' AFTER rol" },
   { tabla: 'usuarios', columna: 'ultimo_ingreso', definicion: 'DATETIME NULL AFTER estado' },
+  { tabla: 'usuarios', columna: 'sin_cargo', definicion: 'TINYINT(1) NOT NULL DEFAULT 0 AFTER estado' },
   { tabla: 'usuarios', columna: 'aviso_activo', definicion: 'TINYINT(1) NOT NULL DEFAULT 1 AFTER ultimo_ingreso' },
   { tabla: 'usuarios', columna: 'aviso_email', definicion: 'VARCHAR(255) NULL AFTER aviso_activo' },
   { tabla: 'usuarios', columna: 'aviso_hora', definicion: 'CHAR(5) NULL AFTER aviso_email' },
